@@ -10,6 +10,7 @@ final class AppState: ObservableObject {
     @Published var needsTwoFactor: Bool = false
 
     @Published var dashboardSupported: Bool = true
+    @Published var cronFilterStatuses: Set<Int>? = nil
 
     private(set) var api: APIClient? = nil
 

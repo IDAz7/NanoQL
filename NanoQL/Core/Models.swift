@@ -709,6 +709,13 @@ struct LogNode: Decodable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey { case title, key, type, parent, children }
 }
 
+struct CronLogFile: Codable, Identifiable, Hashable {
+    var filename: String = ""
+    var directory: String = ""
+    var time: Double = 0
+    var id: String { directory.isEmpty ? filename : directory + "/" + filename }
+}
+
 extension LogNode {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -856,6 +863,29 @@ struct DashboardOverview: Codable {
     enum CodingKeys: String, CodingKey {
         case total, enabled, disabled, todayRuns, todaySuccess, todayFail
         case todayStopped, successRate, avgTime, serverNow, sampledAt, expiresAt
+    }
+}
+
+struct DashboardTask: Codable, Identifiable, Hashable {
+    var id: Int = 0
+    var name: String = ""
+    var command: String = ""
+    var successCount: Int? = nil
+    var failCount: Int? = nil
+    var deleted: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, command, successCount, failCount, deleted
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.flexInt(.id) ?? 0
+        name = c.flexString(.name) ?? ""
+        command = c.flexString(.command) ?? ""
+        successCount = c.flexInt(.successCount)
+        failCount = c.flexInt(.failCount)
+        deleted = c.flexBool(.deleted) ?? false
     }
 }
 

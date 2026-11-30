@@ -8,15 +8,10 @@ final class ThemeSettings: ObservableObject {
     @Published var schemeName: String {
         didSet { UserDefaults.standard.set(schemeName, forKey: "theme.scheme") }
     }
-    @Published var fontScale: Double {
-        didSet { UserDefaults.standard.set(fontScale, forKey: "theme.fontScale") }
-    }
 
     init() {
         accentName = UserDefaults.standard.string(forKey: "theme.accent") ?? "nano"
         schemeName = UserDefaults.standard.string(forKey: "theme.scheme") ?? "system"
-        let scale = UserDefaults.standard.double(forKey: "theme.fontScale")
-        fontScale = scale > 0 ? scale : 1.0
     }
 
     var accent: Color { Self.color(for: accentName) }
@@ -66,18 +61,19 @@ let accentOptions: [(key: String, label: String)] = [
 ]
 
 struct CardRowModifier: ViewModifier {
-    @Environment(\.editMode) var editMode
+    let disabled: Bool
 
     func body(content: Content) -> some View {
-        let active = editMode?.wrappedValue == .active
         return content
+            .opacity(disabled ? 0.5 : 1)
+            .saturation(disabled ? 0.3 : 1)
             .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 11, leading: active ? 20 : 32, bottom: 11, trailing: active ? 20 : 32))
+            .listRowInsets(EdgeInsets(top: 17, leading: 24, bottom: 17, trailing: 24))
             .listRowBackground(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(Color(.secondarySystemGroupedBackground))
-                    .padding(.vertical, 5)
-                    .padding(.horizontal, 16)
+                    .padding(.vertical, 2)
+                    .padding(.horizontal, 12)
             )
     }
 }
@@ -150,7 +146,7 @@ extension View {
     }
 
     func cardRow(disabled: Bool = false) -> some View {
-        self.modifier(CardRowModifier())
+        self.modifier(CardRowModifier(disabled: disabled))
     }
 
     func glassCapsule(selected: Bool) -> some View {
@@ -209,7 +205,7 @@ extension View {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
                 )
-                .shadow(color: Color.black.opacity(0.25), radius: 24, y: 10)
+                .shadow(color: Color.black.opacity(0.18), radius: 12, y: 6)
         )
     }
 
@@ -223,18 +219,13 @@ extension View {
 
 struct NanoAdaptiveBarGlassModifier: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-                .glassEffect(.regular, in: .capsule)
-        } else {
-            content
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-                )
-                .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
-        }
+        content
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+            )
+            .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
     }
 }
 
@@ -245,27 +236,15 @@ struct NanoAdaptivePillModifier: ViewModifier {
     let namespace: Namespace.ID
 
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-                .background {
-                    if isSelected {
-
-                        Capsule()
-                            .fill(.clear)
-                            .glassEffect(.regular.interactive(), in: .capsule)
-                            .glassEffectID(id, in: namespace)
-                    }
+        // 选中态用实心强调色胶囊，matchedGeometryEffect 用传入 id 配对（避免串位）
+        content
+            .background {
+                if isSelected {
+                    Capsule()
+                        .fill(theme.accent)
+                        .matchedGeometryEffect(id: id, in: namespace)
                 }
-        } else {
-            content
-                .background {
-                    if isSelected {
-                        Capsule()
-                            .fill(theme.accent.opacity(0.15))
-                            .matchedGeometryEffect(id: "activeViewPill", in: namespace)
-                    }
-                }
-        }
+            }
     }
 }
 

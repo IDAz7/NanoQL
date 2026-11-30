@@ -59,6 +59,7 @@ struct EnvsView: View {
                     .onMove { from, to in
                         Task { await move(from: from, to: to) }
                     }
+                    .moveDisabled(!search.isEmpty)
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -258,7 +259,7 @@ struct EnvRow: View {
             }
 
             Text(env.value).font(.caption).foregroundColor(.secondary)
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(1)
             Text(env.remarks.isEmpty ? " " : env.remarks)
                 .font(.caption2).foregroundColor(.secondary).lineLimit(1)
         }
@@ -279,6 +280,7 @@ struct EnvEditView: View {
     @State private var remarks = ""
     @State private var errorText: String? = nil
     @State private var isSaving = false
+    @State private var showExpandEditor = false
 
     var body: some View {
         NavigationStack {
@@ -286,10 +288,26 @@ struct EnvEditView: View {
                 Section("变量") {
                     TextField("名称", text: $name)
                         .autocapitalization(.none).disableAutocorrection(true)
-                    TextField("值", text: $value, axis: .vertical)
-                        .autocapitalization(.none).disableAutocorrection(true)
-                        .lineLimit(3...8)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                    ZStack(alignment: .bottomTrailing) {
+                        TextField("值", text: $value, axis: .vertical)
+                            .autocapitalization(.none).disableAutocorrection(true)
+                            .lineLimit(3...8)
+                            .padding(2)
+                            .padding(.trailing, 22)
+                        Button {
+                            showExpandEditor = true
+                        } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 13))
+                                .foregroundColor(.secondary)
+                                .padding(6)
+                        }
+                    }
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.2), lineWidth: 0.6))
+                    .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
                     TextField("备注", text: $remarks)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
                 }
                 if let errorText {
                     Section { Text(errorText).foregroundColor(.red) }
@@ -307,6 +325,20 @@ struct EnvEditView: View {
                     name = e.name
                     value = e.value
                     remarks = e.remarks
+                }
+            }
+            .sheet(isPresented: $showExpandEditor) {
+                NavigationStack {
+                    TextEditor(text: $value)
+                        .font(.system(.body, design: .monospaced))
+                        .padding(14)
+                        .navigationTitle("编辑值")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .navigationBarTrailing) {
+                                Button("完成") { showExpandEditor = false }
+                            }
+                        }
                 }
             }
         }

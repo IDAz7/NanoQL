@@ -43,7 +43,7 @@ struct ConfigsView: View {
         defer { isLoading = false }
         do {
             let list = try await api.listConfigs()
-            files = list.isEmpty ? fallbackFiles : list
+            files = list
             errorText = nil
         } catch {
             files = fallbackFiles

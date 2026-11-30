@@ -264,6 +264,8 @@ struct ScriptEditorView: View {
     @State private var chunkedPreview = false
     @State private var previewChunks: [String] = []
     @State private var chunkIndex = 0
+    @State private var shareURL: ShareURL? = nil
+    @State private var draftTask: Task<Void, Never>? = nil
 
     private let chunkSize = 20000
 
@@ -279,8 +281,12 @@ struct ScriptEditorView: View {
             } else {
                 CodeEditor(text: $content, language: languageForFile(node.filename), findToken: findToken)
                     .onChange(of: content) { newValue in
-                        if let pid = appState.currentProfileID {
-                            ScriptHistory.saveDraft(profileID: pid, filename: node.filename, path: node.path, content: newValue)
+                        draftTask?.cancel()
+                        draftTask = Task {
+                            try? await Task.sleep(nanoseconds: 800_000_000)
+                            if !Task.isCancelled, let pid = appState.currentProfileID {
+                                ScriptHistory.saveDraft(profileID: pid, filename: node.filename, path: node.path, content: newValue)
+                            }
                         }
                     }
             }
@@ -289,16 +295,26 @@ struct ScriptEditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
-                Button {
-                    showHistory = true
-                } label: { Image(systemName: "clock.arrow.circlepath") }
-                Button {
-                    chunkedPreview = false
-                    findToken += 1
-                } label: { Image(systemName: "magnifyingglass") }
-                Button {
-                    showRun = true
-                } label: { Image(systemName: "play.fill") }
+                Menu {
+                    Button {
+                        showHistory = true
+                    } label: { Label("历史版本", systemImage: "clock.arrow.circlepath") }
+                    Button {
+                        chunkedPreview = false
+                        findToken += 1
+                    } label: { Label("查找", systemImage: "magnifyingglass") }
+                    Button {
+                        showRun = true
+                    } label: { Label("运行", systemImage: "play.fill") }
+                    Button {
+                        let filename = node.filename.isEmpty ? "脚本" : node.filename
+                        let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+                        try? content.write(to: url, atomically: true, encoding: .utf8)
+                        shareURL = ShareURL(url: url)
+                    } label: { Label("分享", systemImage: "square.and.arrow.up") }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
                 Button {
                     Task { await save() }
                 } label: {
@@ -315,6 +331,9 @@ struct ScriptEditorView: View {
             ScriptHistoryView(node: node, current: content) { restored in
                 content = restored
             }
+        }
+        .sheet(item: $shareURL) { wrapper in
+            ShareSheet(items: [wrapper.url])
         }
         .alert("发现未保存草稿", isPresented: $showDraftRestore) {
             Button("恢复草稿") {

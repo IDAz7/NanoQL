@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct CronsView: View {
     @EnvironmentObject var appState: AppState
@@ -18,6 +19,7 @@ struct CronsView: View {
     @State private var editingView: CronView? = nil
     @State private var showManageViews = false
     @State private var deleteViewTarget: CronView? = nil
+    @State private var deleteCronTarget: [Int]? = nil
     @State private var searchTask: Task<Void, Never>? = nil
     @State private var loadGeneration = 0
     @State private var scrollID: Int? = nil
@@ -30,9 +32,10 @@ struct CronsView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                SearchHeader(text: $search, prompt: "搜索任务名 / 命令 / 标签")
+
                 viewBar
-                    .frame(height: 50)
-                    .clipped()
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if !adhocStatuses.isEmpty || !adhocLabels.isEmpty {
                     activeFilterChips
@@ -68,7 +71,7 @@ struct CronsView: View {
                         }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
-                                Task { await deleteCronsLocally([cron.id]) }
+                                deleteCronTarget = [cron.id]
                             } label: { Label("删除", systemImage: "trash") }
                             .tint(.red)
                             Button {
@@ -89,13 +92,14 @@ struct CronsView: View {
                         }
                     }
                     .onMove { from, to in moveCrons(from: from, to: to) }
+                    .moveDisabled(sortMode != "default")
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .modifier(TopAnchoredScrollPositionModifier(scrollID: $scrollID))
                 .refreshable { await load(animated: false, resetScroll: true) }
                 .environment(\.editMode, $editMode)
-                .animation(.nanoSpring, value: editMode)
+                .animation(.spring(response: 0.3, dampingFraction: 0.85), value: editMode)
             }
 
             .overlay(alignment: .top) {
@@ -114,7 +118,6 @@ struct CronsView: View {
             .overlay { popupOverlay }
             .animation(.nanoSpring, value: popupKey)
             .navigationTitle(editMode == .active ? "已选 \(selection.count) 项" : "定时任务")
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索任务名 / 命令 / 标签")
             .navigationDestination(for: CronItem.self) { cron in
                 LogView(title: "任务日志", chunkLoader: { offset, cursor, prev in
                     guard let api = appState.api else { throw APIError.notLoggedIn }
@@ -136,7 +139,7 @@ struct CronsView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button(editMode == .active ? "完成" : "编辑") {
-                        withAnimation(.nanoSpring) {
+                        withAnimation(.easeInOut(duration: 0.25)) {
                             editMode = editMode == .active ? .inactive : .active
                             if editMode == .inactive { selection.removeAll() }
                         }
@@ -194,13 +197,19 @@ struct CronsView: View {
                         .disabled(selection.isEmpty)
                         Spacer()
                         Button(role: .destructive) {
-                            Task { await deleteCronsLocally(Array(selection)) }
+                            deleteCronTarget = Array(selection)
                         } label: { Image(systemName: "trash").font(.system(size: 22)).padding(.bottom, 8) }
                         .disabled(selection.isEmpty)
                     }
                 }
             }
             .task { await load() }
+            .onAppear {
+                if let statuses = appState.cronFilterStatuses {
+                    adhocStatuses = statuses
+                    appState.cronFilterStatuses = nil
+                }
+            }
             .sheet(item: $editing) { item in
                 CronEditView(cron: item) { await load() }
             }
@@ -220,6 +229,20 @@ struct CronsView: View {
                 }
             } message: {
                 Text("确认删除视图 \(deleteViewTarget?.name ?? "") 吗")
+            }
+            .alert("确认删除任务", isPresented: Binding(
+                get: { deleteCronTarget != nil },
+                set: { if !$0 { deleteCronTarget = nil } }
+            )) {
+                Button("取消", role: .cancel) { deleteCronTarget = nil }
+                Button("删除", role: .destructive) {
+                    if let ids = deleteCronTarget {
+                        deleteCronTarget = nil
+                        Task { await deleteCronsLocally(ids) }
+                    }
+                }
+            } message: {
+                Text("确认删除 \(deleteCronTarget?.count ?? 0) 个任务吗？此操作不可撤销")
             }
             .overlay {
                 if isLoading && crons.isEmpty { ProgressView().transition(.opacity) }
@@ -704,24 +727,24 @@ struct CronTelegramTopBar: View {
         HStack(spacing: 8) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    glassContainer {
-                        HStack(spacing: 4) {
-                            ForEach(enabledViews) { view in
-                                viewTabButton(view)
-                                    .id(view.id)
-                            }
-                            Button(action: onCreateView) {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                                    .frame(width: 30, height: 30)
-                                    .contentShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("新建视图")
+                    HStack(spacing: 4) {
+                        ForEach(enabledViews) { view in
+                            viewTabButton(view)
+                                .id(view.id)
                         }
-                        .padding(4)
+                        Button(action: onCreateView) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.primary)
+                                .frame(width: 30, height: 30)
+                                .background(Capsule().fill(.ultraThinMaterial))
+                                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("新建视图")
                     }
+                    .padding(4)
                 }
                 .onChange(of: selectedViewID) { newID in
                     if let newID, !isPopupOpen {
@@ -753,11 +776,13 @@ struct CronTelegramTopBar: View {
                 .background {
                     if hasActiveAdhocFilter {
                         Capsule().fill(Color.accentColor)
+                    } else {
+                        Capsule().fill(.ultraThinMaterial)
                     }
                 }
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(hasActiveAdhocFilter ? 0 : 0.08), lineWidth: 0.5))
             }
             .buttonStyle(.plain)
-            .modifier(NanoAdaptiveBarGlassModifier())
             .animation(.nanoSpring, value: hasActiveAdhocFilter)
             .accessibilityLabel("筛选")
         }
@@ -777,7 +802,7 @@ struct CronTelegramTopBar: View {
             Text(view.name)
                 .font(.subheadline.weight(isSelected ? .semibold : .medium))
 
-                .foregroundColor(isSelected ? theme.accent : .primary.opacity(0.8))
+                .foregroundColor(isSelected ? .white : .primary.opacity(0.8))
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(height: 30)
@@ -807,17 +832,6 @@ struct CronTelegramTopBar: View {
             } label: {
                 Label("管理全部视图", systemImage: "folder.badge.gearshape")
             }
-        }
-    }
-
-    @ViewBuilder
-    private func glassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 6) {
-                content()
-            }
-        } else {
-            content()
         }
     }
 }
@@ -850,7 +864,7 @@ struct CronAdhocFilterSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach([0, 1, 2, 3], id: \.self) { s in
                     checkRow(title(s), icon: icon(s), checked: statuses.contains(s)) {
                         if statuses.contains(s) { statuses.remove(s) } else { statuses.insert(s) }
@@ -1084,6 +1098,7 @@ struct CronViewEditorSheet: View {
                 }
                 .padding(.bottom, 16)
             }
+            .scrollDismissesKeyboard(.interactively)
         }
         if let rid = pickingRuleID, let idx = rules.firstIndex(where: { $0.id == rid }) {
             Color.black.opacity(0.25)
@@ -1464,6 +1479,7 @@ struct CronDetailView: View {
     @State private var errorText: String? = nil
     @State private var isWorking = false
     @State private var showNoScript = false
+    @State private var shareURL: ShareURL? = nil
 
     private var scriptNode: ScriptNode? {
         Self.scriptNode(fromCommand: cron.command)
@@ -1514,6 +1530,66 @@ struct CronDetailView: View {
                 if !cron.taskAfter.isEmpty { LabeledContent("后置任务", value: cron.taskAfter) }
                 if let t = cron.lastStartTime { LabeledContent("上次运行", value: formatDateTime(t)) }
                 if let d = cron.lastDuration { LabeledContent("上次耗时", value: formatDuration(d)) }
+                if let node = scriptNode {
+                    NavigationLink {
+                        ScriptEditorView(node: node)
+                    } label: {
+                        Text(node.title)
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button {
+                            Task {
+                                guard let api = appState.api else { return }
+                                if let text = try? await api.scriptContent(filename: node.filename, path: node.path) {
+                                    let url = FileManager.default.temporaryDirectory.appendingPathComponent(node.filename.isEmpty ? "脚本" : node.filename)
+                                    try? text.write(to: url, atomically: true, encoding: .utf8)
+                                    shareURL = ShareURL(url: url)
+                                }
+                            }
+                        } label: {
+                            Label("分享", systemImage: "square.and.arrow.up")
+                        }
+                        .tint(.blue)
+                    }
+                } else {
+                    Button {
+                        showNoScript = true
+                    } label: {
+                        Text("编辑脚本")
+                    }
+                }
+                NavigationLink {
+                    LogView(title: "最新日志", chunkLoader: { offset, cursor, prev in
+                        guard let api = appState.api else { throw APIError.notLoggedIn }
+                        return try await api.cronLogChunk(cron.id, offset: offset, cursor: cursor, previousPath: prev)
+                    }, stillRunning: {
+                        guard let api = appState.api else { return false }
+                        let detail = try? await api.cronDetail(cron.id)
+                        return detail?.isRunning ?? cron.isRunning
+                    })
+                } label: {
+                    Text("最新日志")
+                }
+                .swipeActions(edge: .trailing) {
+                    Button {
+                        Task {
+                            guard let api = appState.api else { return }
+                            if let text = try? await api.cronLog(cron.id) {
+                                let url = FileManager.default.temporaryDirectory.appendingPathComponent("日志.log")
+                                try? text.write(to: url, atomically: true, encoding: .utf8)
+                                shareURL = ShareURL(url: url)
+                            }
+                        }
+                    } label: {
+                        Label("分享", systemImage: "square.and.arrow.up")
+                    }
+                    .tint(.blue)
+                }
+                NavigationLink {
+                    CronLogFilesView(cronID: cron.id)
+                } label: {
+                    Text("历史日志")
+                }
             }
             Section("操作") {
                 if cron.isRunning {
@@ -1532,25 +1608,6 @@ struct CronDetailView: View {
                     Button("置顶") { Task { await act({ try await $0.pinCrons([cron.id]) }, apply: { cron.isPinned = 1 }) } }
                 }
             }
-            Section {
-                if let node = scriptNode {
-                    NavigationLink("编辑脚本") {
-                        ScriptEditorView(node: node)
-                    }
-                } else {
-                    Button("编辑脚本") { showNoScript = true }
-                }
-                NavigationLink("查看日志") {
-                    LogView(title: "任务日志", chunkLoader: { offset, cursor, prev in
-                        guard let api = appState.api else { throw APIError.notLoggedIn }
-                        return try await api.cronLogChunk(cron.id, offset: offset, cursor: cursor, previousPath: prev)
-                    }, stillRunning: {
-                        guard let api = appState.api else { return false }
-                        let detail = try? await api.cronDetail(cron.id)
-                        return detail?.isRunning ?? cron.isRunning
-                    })
-                }
-            }
             if let errorText {
                 Section { Text(errorText).foregroundColor(.red) }
             }
@@ -1561,6 +1618,9 @@ struct CronDetailView: View {
             Button("好", role: .cancel) {}
         } message: {
             Text("命令里没有识别到脚本文件（.js / .py / .sh 等），请到脚本管理里打开编辑。")
+        }
+        .sheet(item: $shareURL) { wrapper in
+            ShareSheet(items: [wrapper.url])
         }
     }
 
@@ -1594,14 +1654,25 @@ struct CronEditView: View {
     @State private var extraSchedulesText = ""
     @State private var errorText: String? = nil
     @State private var isSaving = false
+    @State private var showScriptPicker = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("基本") {
                     TextField("名称", text: $name)
-                    TextField("命令，如 task sign.js", text: $command)
-                        .autocapitalization(.none).disableAutocorrection(true)
+                    HStack {
+                        TextField("命令，如 task sign.js", text: $command)
+                            .autocapitalization(.none).disableAutocorrection(true)
+                        Button {
+                            showScriptPicker = true
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .foregroundColor(.accentColor)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("选择脚本")
+                    }
                     TextField("定时规则，如 0 8 * * *", text: $schedule)
                         .autocapitalization(.none).disableAutocorrection(true)
                 }
@@ -1623,6 +1694,11 @@ struct CronEditView: View {
                 ToolbarItem(placement: .navigationBarLeading) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("保存") { Task { await save() } }.disabled(isSaving)
+                }
+            }
+            .sheet(isPresented: $showScriptPicker) {
+                ScriptPickerView { path in
+                    command = "task \(path)"
                 }
             }
             .onAppear {
@@ -1656,5 +1732,183 @@ struct CronEditView: View {
         } catch {
             if !error.isCancellation { errorText = error.localizedDescription }
         }
+    }
+}
+
+struct CronLogFilesView: View {
+    @EnvironmentObject var appState: AppState
+    let cronID: Int
+    @State private var files: [CronLogFile] = []
+    @State private var isLoading = false
+    @State private var shareURL: ShareURL? = nil
+
+    var body: some View {
+        List {
+            if files.isEmpty && !isLoading {
+                Text("暂无历史日志").foregroundColor(.secondary)
+            }
+            ForEach(files) { f in
+                NavigationLink {
+                    LogView(title: f.filename, chunkLoader: { offset, cursor, prev in
+                        guard let api = appState.api else { throw APIError.notLoggedIn }
+                        return try await api.cronLogChunk(cronID, offset: offset, cursor: cursor, previousPath: f.id)
+                    })
+                } label: {
+                    Text(f.filename)
+                        .font(.system(.caption, design: .monospaced))
+                }
+                .swipeActions(edge: .trailing) {
+                    Button {
+                        Task {
+                            guard let api = appState.api else { return }
+                            if let chunk = try? await api.cronLogChunk(cronID, offset: nil, cursor: nil, previousPath: f.id) {
+                                let url = FileManager.default.temporaryDirectory.appendingPathComponent(f.filename)
+                                try? chunk.content.write(to: url, atomically: true, encoding: .utf8)
+                                shareURL = ShareURL(url: url)
+                            }
+                        }
+                    } label: {
+                        Label("分享", systemImage: "square.and.arrow.up")
+                    }
+                    .tint(.blue)
+                }
+            }
+        }
+        .navigationTitle("历史日志")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+        .overlay { if isLoading && files.isEmpty { ProgressView() } }
+        .sheet(item: $shareURL) { wrapper in
+            ShareSheet(items: [wrapper.url])
+        }
+    }
+
+    private func load() async {
+        guard let api = appState.api else { return }
+        isLoading = true
+        defer { isLoading = false }
+        if let v = try? await api.cronLogFiles(cronID) {
+            files = v.sorted { $0.filename > $1.filename }
+        }
+    }
+}
+
+struct ShareURL: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
+struct ScriptPickerView: View {
+    @EnvironmentObject var appState: AppState
+    @Environment(\.dismiss) var dismiss
+    var onSelect: (String) -> Void
+    @State private var files: [ScriptNode] = []
+    @State private var filter = ""
+    @State private var isLoading = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if filter.isEmpty {
+                    ForEach(files) { node in
+                        ScriptPickerRow(node: node, onSelect: { key in
+                            onSelect(key)
+                            dismiss()
+                        })
+                    }
+                } else {
+                    ForEach(searchResults) { node in
+                        ScriptPickerRow(node: node, onSelect: { key in
+                            onSelect(key)
+                            dismiss()
+                        })
+                    }
+                }
+            }
+            .navigationTitle("选择脚本")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $filter, prompt: "搜索脚本")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { Button("取消") { dismiss() } }
+            }
+            .task { await load() }
+            .overlay { if isLoading && files.isEmpty { ProgressView() } }
+        }
+    }
+
+    private func load() async {
+        guard let api = appState.api else { return }
+        isLoading = true
+        defer { isLoading = false }
+        if let nodes = try? await api.listScripts() {
+            files = nodes
+        }
+    }
+
+    private func isScriptFile(_ node: ScriptNode) -> Bool {
+        let lower = node.key.lowercased()
+        let isScript = [".js", ".py", ".sh", ".ts", ".mjs", ".cjs"].contains { lower.hasSuffix($0) }
+        let isBackup = lower.contains(".bak")
+        let isHidden = node.key.hasPrefix(".")
+        return isScript && !isBackup && !isHidden
+    }
+
+    private var searchResults: [ScriptNode] {
+        var result: [ScriptNode] = []
+        func walk(_ nodes: [ScriptNode]) {
+            for node in nodes {
+                if node.isDirectory {
+                    walk(node.children ?? [])
+                } else if isScriptFile(node),
+                          node.title.localizedCaseInsensitiveContains(filter) || node.key.localizedCaseInsensitiveContains(filter) {
+                    result.append(node)
+                }
+            }
+        }
+        walk(files)
+        return result
+    }
+
+}
+
+struct ScriptPickerRow: View {
+    let node: ScriptNode
+    var onSelect: (String) -> Void
+
+    var body: some View {
+        if node.isDirectory {
+            let children = node.children?.filter { $0.isDirectory || Self.isScriptFile($0) } ?? []
+            if !children.isEmpty {
+                DisclosureGroup {
+                    ForEach(children) { child in
+                        ScriptPickerRow(node: child, onSelect: onSelect)
+                    }
+                } label: {
+                    Label(node.title, systemImage: "folder")
+                }
+            }
+        } else if Self.isScriptFile(node) {
+            Button {
+                onSelect(node.key)
+            } label: {
+                Label(node.title, systemImage: "doc.text")
+            }
+        }
+    }
+
+    static func isScriptFile(_ node: ScriptNode) -> Bool {
+        let lower = node.key.lowercased()
+        let isScript = [".js", ".py", ".sh", ".ts", ".mjs", ".cjs"].contains { lower.hasSuffix($0) }
+        let isBackup = lower.contains(".bak")
+        let isHidden = node.key.hasPrefix(".")
+        return isScript && !isBackup && !isHidden
     }
 }

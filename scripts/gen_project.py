@@ -251,6 +251,7 @@ proj_settings = {
     "LOCALIZATION_PREFERS_STRING_CATALOGS": "YES",
     "MTL_ENABLE_DEBUG_INFO": "NO",
     "SDKROOT": "iphoneos",
+    "SUPPORTED_PLATFORMS": '"iphoneos iphonesimulator"',
     "SWIFT_VERSION": "5.0",
     "TARGETED_DEVICE_FAMILY": '"1,2"',
 }
@@ -264,8 +265,9 @@ target_settings = {
     "INFOPLIST_FILE": "NanoQL/Info.plist",
     "LD_RUNPATH_SEARCH_PATHS": '"$(inherited) @executable_path/Frameworks"',
     "MARKETING_VERSION": "1.1.0",
-    "PRODUCT_BUNDLE_IDENTIFIER": "com.corenano.nanoql",
+    "PRODUCT_BUNDLE_IDENTIFIER": "com.idaz7.ql",
     "PRODUCT_NAME": '"$(TARGET_NAME)"',
+    "SUPPORTED_PLATFORMS": '"iphoneos iphonesimulator"',
     "SWIFT_EMIT_LOC_STRINGS": "YES",
     "SWIFT_VERSION": "5.0",
     "TARGETED_DEVICE_FAMILY": '"1,2"',

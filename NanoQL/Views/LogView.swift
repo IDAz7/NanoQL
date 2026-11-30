@@ -32,6 +32,7 @@ struct LogView: View {
     @State private var followPaused = false
     @State private var isCompleted = false
     @State private var fullContentMode = false
+    @State private var shareURL: ShareURL? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -91,9 +92,21 @@ struct LogView: View {
                     }
                 }
                 Button {
+                    let filename = title.isEmpty ? "日志.log" : "\(title).log"
+                    let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+                    try? text.write(to: url, atomically: true, encoding: .utf8)
+                    shareURL = ShareURL(url: url)
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .disabled(text.isEmpty)
+                Button {
                     Task { await loadInitial() }
                 } label: { Image(systemName: "arrow.clockwise") }
             }
+        }
+        .sheet(item: $shareURL) { wrapper in
+            ShareSheet(items: [wrapper.url])
         }
         .task { await loadInitial() }
         .task(id: autoRefresh) {

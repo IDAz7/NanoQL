@@ -17,7 +17,7 @@ xcodebuild archive \
   -project NanoQL.xcodeproj \
   -scheme NanoQL \
   -configuration Release \
-  -destination "generic/platform=iOS" \
+  -sdk iphoneos \
   -archivePath build/NanoQL.xcarchive \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO

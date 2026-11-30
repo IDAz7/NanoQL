@@ -433,6 +433,7 @@ final class APIClient {
         let text: String = try await request(path: "/crons/\(id)/log")
         return LogChunk(fullContent: text)
     }
+    func cronLogFiles(_ id: Int) async throws -> [CronLogFile] { try await requestList(path: "/crons/\(id)/logs") }
     func listCronViews() async throws -> [CronView] { try await requestList(path: "/crons/views") }
     func createCronView(_ v: CronViewPayload) async throws { let _: EmptyData = try await request(path: "/crons/views", method: "POST", jsonBody: v) }
     func updateCronView(_ v: CronViewPayload) async throws { let _: EmptyData = try await request(path: "/crons/views", method: "PUT", jsonBody: v) }
@@ -627,6 +628,8 @@ final class APIClient {
     func dashboardRuntime() async throws -> RuntimeInfo { try await panelRequest(path: "/dashboard/runtime") }
     func dashboardLabels() async throws -> [LabelStat] { try await panelRequestList(path: "/dashboard/labels") }
     func dashboardSystem() async throws -> SystemRuntime { try await panelRequest(path: "/dashboard/system") }
+    func dashboardSuccesses() async throws -> [DashboardTask] { try await panelRequestList(path: "/dashboard/successes") }
+    func dashboardFailures() async throws -> [DashboardTask] { try await panelRequestList(path: "/dashboard/failures") }
 
     func userInfo() async throws -> UserInfo { try await panelRequest(path: "/user/") }
     func updatePassword(username: String, newPassword: String) async throws {
