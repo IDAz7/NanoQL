@@ -1,0 +1,10 @@
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+*.ipa
+
+# Python leftovers from scripts/gen_project.py
+__pycache__/
+*.pyc
