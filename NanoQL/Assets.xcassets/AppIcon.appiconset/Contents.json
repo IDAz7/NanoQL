@@ -2,21 +2,27 @@
   "images" : [
     {
       "filename" : "icon-1024.png",
-      "idiom" : "iphone",
-      "scale" : "1x",
-      "size" : "1024x1024"
+      "idiom" : "universal",
+      "platform" : "ios",
+      "size" : "1024x1024",
+      "appearances" : [
+        {
+          "appearance" : "luminosity",
+          "value" : "light"
+        }
+      ]
     },
     {
-      "filename" : "icon-1024.png",
-      "idiom" : "ipad",
-      "scale" : "1x",
-      "size" : "1024x1024"
-    },
-    {
-      "filename" : "icon-1024.png",
-      "idiom" : "ios-marketing",
-      "scale" : "1x",
-      "size" : "1024x1024"
+      "filename" : "icon-1024-dark.png",
+      "idiom" : "universal",
+      "platform" : "ios",
+      "size" : "1024x1024",
+      "appearances" : [
+        {
+          "appearance" : "luminosity",
+          "value" : "dark"
+        }
+      ]
     }
   ],
   "info" : {
