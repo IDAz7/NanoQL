@@ -11,6 +11,8 @@ final class AppState: ObservableObject {
 
     @Published var dashboardSupported: Bool = true
     @Published var cronFilterStatuses: Set<Int>? = nil
+    @Published var switchingProfileID: String? = nil
+    @Published var switchError: String? = nil
 
     private(set) var api: APIClient? = nil
 
@@ -86,6 +88,10 @@ final class AppState: ObservableObject {
     }
 
     func switchTo(_ p: ServerProfile) async {
+        switchingProfileID = p.id
+        switchError = nil
+        defer { switchingProfileID = nil }
+
         if let old = api { Task { await old.logout() } }
         currentProfileID = p.id
         dashboardSupported = effectiveDashboardSupported(p.id)
@@ -94,6 +100,15 @@ final class AppState: ObservableObject {
         needsTwoFactor = false
         saveProfiles()
         await attemptLogin()
+
+        if let idx = profiles.firstIndex(where: { $0.id == p.id }) {
+            profiles[idx].status = isLoggedIn ? .online : .error
+            profiles[idx].lastCheckTime = Date()
+            saveProfiles()
+        }
+        if !isLoggedIn {
+            switchError = loginError ?? "切换失败"
+        }
     }
 
     func attemptLogin(twoFactorCode: String? = nil) async {

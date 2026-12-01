@@ -5,6 +5,10 @@ enum AuthMode: String, Codable, CaseIterable {
     case openAPI
 }
 
+enum ServerStatus: String, Codable {
+    case online, offline, error, unknown
+}
+
 struct ServerProfile: Codable, Identifiable, Hashable {
     var id: String = UUID().uuidString
     var name: String = ""
@@ -18,6 +22,10 @@ struct ServerProfile: Codable, Identifiable, Hashable {
     var usePrivateCA: Bool = false
     var caName: String = ""
     var allowInsecureHTTP: Bool = false
+
+    var status: ServerStatus = .unknown
+    var lastCheckTime: Date? = nil
+    var isDefault: Bool = false
 
     var displayName: String { name.isEmpty ? baseURL : name }
 }
@@ -594,7 +602,7 @@ struct ScriptNode: Decodable, Identifiable, Hashable {
     var type: String = "file"
     var parent: String = ""
     var children: [ScriptNode]? = nil
-    var id: String { parent.isEmpty ? key : parent + "/" + key }
+    var id: String { key }
     var isDirectory: Bool { type == "directory" }
     var path: String { parent }
     var filename: String { title }

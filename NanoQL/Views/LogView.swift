@@ -1,5 +1,12 @@
 import SwiftUI
 
+private struct LogScrollBottomKey: PreferenceKey {
+    static var defaultValue: CGFloat = .infinity
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = min(value, nextValue())
+    }
+}
+
 struct LogView: View {
     var title: String
     var loader: (() async throws -> String)? = nil
@@ -30,6 +37,8 @@ struct LogView: View {
     @State private var logPath: String? = nil
     @State private var following = false
     @State private var followPaused = false
+    @State private var isAtBottom = true
+    @State private var hasNewLog = false
     @State private var isCompleted = false
     @State private var fullContentMode = false
     @State private var shareURL: ShareURL? = nil
@@ -65,17 +74,56 @@ struct LogView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollViewReader { proxy in
-                    ScrollView {
-                        Text(displayText)
-                            .font(.system(.caption, design: .monospaced))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(8)
-                            .textSelection(.enabled)
-                        Color.clear.frame(height: 1).id("logBottom")
-                    }
-                    .onChange(of: text) { _ in
+                    GeometryReader { outer in
+                        ZStack(alignment: .bottom) {
+                            ScrollView {
+                                Text(displayText)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(8)
+                                    .textSelection(.enabled)
+                                Color.clear
+                                    .frame(height: 1)
+                                    .id("logBottom")
+                                    .background(
+                                        GeometryReader { geo in
+                                            Color.clear.preference(
+                                                key: LogScrollBottomKey.self,
+                                                value: geo.frame(in: .global).maxY
+                                            )
+                                        }
+                                    )
+                            }
+                            .onPreferenceChange(LogScrollBottomKey.self) { bottomY in
+                                let viewBottom = outer.frame(in: .global).maxY
+                                let atBottom = bottomY <= viewBottom + 10
+                                if atBottom != isAtBottom {
+                                    isAtBottom = atBottom
+                                    if atBottom { hasNewLog = false }
+                                }
+                            }
+                            .onChange(of: text) { _ in
+                                guard search.isEmpty else { return }
+                                if isAtBottom {
+                                    proxy.scrollTo("logBottom", anchor: .bottom)
+                                } else {
+                                    hasNewLog = true
+                                }
+                            }
 
-                        if search.isEmpty { proxy.scrollTo("logBottom", anchor: .bottom) }
+                            if hasNewLog && !isAtBottom {
+                                Button {
+                                    hasNewLog = false
+                                    proxy.scrollTo("logBottom", anchor: .bottom)
+                                } label: {
+                                    Label("有新日志", systemImage: "arrow.down.circle.fill")
+                                        .font(.caption)
+                                        .padding(.horizontal, 12).padding(.vertical, 7)
+                                        .background(.ultraThinMaterial, in: Capsule())
+                                }
+                                .padding(.bottom, 12)
+                            }
+                        }
                     }
                 }
             }
@@ -84,12 +132,13 @@ struct LogView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
-                if chunkLoader != nil && following {
+                if chunkLoader != nil {
                     Button {
                         followPaused.toggle()
                     } label: {
-                        Image(systemName: followPaused ? "play.circle" : "pause.circle")
+                        Image(systemName: following ? (followPaused ? "play.circle" : "pause.circle") : "pause.circle")
                     }
+                    .disabled(!following)
                 }
                 Button {
                     let filename = title.isEmpty ? "日志.log" : "\(title).log"

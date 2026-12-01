@@ -89,55 +89,8 @@ struct MoreView: View {
                     NavigationLink { MCPView() } label: {
                         Label("MCP 服务", systemImage: "antenna.radiowaves.left.and.right")
                     }
-                }
-                if appState.profiles.count > 1 {
-                    Section("当前服务器") {
-                        ForEach(appState.profiles) { p in
-                            Button {
-                                if p.id != appState.currentProfileID {
-                                    Task { await appState.switchTo(p) }
-                                }
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading) {
-                                        Text(p.displayName).font(.subheadline)
-                                        Text(p.baseURL).font(.caption).foregroundColor(.secondary)
-                                    }
-                                    Spacer()
-                                    if p.id == appState.currentProfileID {
-                                        Image(systemName: "checkmark")
-                                            .foregroundColor(.accentColor)
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                } else if let p = appState.currentProfile {
-                    Section("当前服务器") {
-                        HStack {
-                            Image(systemName: "server.rack")
-                            VStack(alignment: .leading) {
-                                Text(p.displayName).font(.subheadline)
-                                Text(p.baseURL).font(.caption).foregroundColor(.secondary)
-                            }
-                        }
-                    }
-                }
-                Section {
-                    if appState.dashboardSupported {
-                        Button(role: .destructive) {
-                            appState.setDashboardHidden(true)
-                        } label: {
-                            Label("隐藏仪表盘", systemImage: "eye.slash")
-                        }
-                    } else {
-                        Button {
-                            appState.setDashboardHidden(false)
-                        } label: {
-                            Label("显示仪表盘", systemImage: "eye")
-                        }
+                    NavigationLink { AboutView() } label: {
+                        Label("关于", systemImage: "info.circle")
                     }
                 }
             }

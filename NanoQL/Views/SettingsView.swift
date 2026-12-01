@@ -541,7 +541,7 @@ struct NotificationSettingsView: View {
 
 struct NotifyTestView: View {
     @EnvironmentObject var appState: AppState
-    @State private var title = "NanoQL 测试通知"
+    @State private var title = "QL 测试通知"
     @State private var content = "这是一条测试通知"
     @State private var message: String? = nil
     @State private var errorText: String? = nil

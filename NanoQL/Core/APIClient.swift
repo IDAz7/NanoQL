@@ -476,6 +476,10 @@ final class APIClient {
         try await request(path: "/scripts/detail", query: ["file": filename, "path": path])
     }
     func saveScript(_ p: ScriptSavePayload) async throws { let _: EmptyData = try await request(path: "/scripts", method: "POST", jsonBody: p) }
+    func createDirectory(_ directory: String, path: String) async throws {
+        struct DirectoryPayload: Encodable { var filename: String; var directory: String; var path: String }
+        let _: EmptyData = try await request(path: "/scripts", method: "POST", jsonBody: DirectoryPayload(filename: directory, directory: directory, path: path))
+    }
     func scriptHistoryList(filename: String, path: String) async throws -> ScriptHistoryList {
         try await request(path: "/scripts/history", query: ["filename": filename, "path": path])
     }

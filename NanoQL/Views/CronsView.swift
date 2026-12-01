@@ -203,7 +203,7 @@ struct CronsView: View {
                     }
                 }
             }
-            .task { await load() }
+            .task { await load(animated: false) }
             .onAppear {
                 if let statuses = appState.cronFilterStatuses {
                     adhocStatuses = statuses
@@ -602,19 +602,25 @@ struct CronsView: View {
         loadGeneration += 1
         let gen = loadGeneration
         loadManualOrder()
-        if crons.isEmpty, let pid = appState.currentProfileID,
-           let cached = CacheStore.load([CronItem].self, profileID: pid, key: "crons") {
-            crons = cached
-        }
-
-        if cronViews.isEmpty, let pid = appState.currentProfileID,
-           let cached = CacheStore.load([CronView].self, profileID: pid, key: "cronViews"),
-           !cached.isEmpty {
-            cronViews = cached
-            viewsAvailable = true
-            if activeViewID == nil || !cronViews.contains(where: { $0.id == activeViewID && $0.isEnabled }) {
-                activeViewID = cronViews.first(where: { $0.isSystem && $0.isEnabled })?.id
-                    ?? cronViews.first(where: { $0.isEnabled })?.id
+        if (crons.isEmpty || cronViews.isEmpty), let pid = appState.currentProfileID {
+            let pidCopy = pid
+            let needCrons = crons.isEmpty
+            let needViews = cronViews.isEmpty
+            Task.detached {
+                let cachedCrons = needCrons ? CacheStore.load([CronItem].self, profileID: pidCopy, key: "crons") : nil
+                let cachedViews = needViews ? CacheStore.load([CronView].self, profileID: pidCopy, key: "cronViews") : nil
+                await MainActor.run {
+                    guard gen == loadGeneration else { return }
+                    if needCrons, crons.isEmpty, let c = cachedCrons { crons = c }
+                    if needViews, cronViews.isEmpty, let v = cachedViews, !v.isEmpty {
+                        cronViews = v
+                        viewsAvailable = true
+                        if activeViewID == nil || !cronViews.contains(where: { $0.id == activeViewID && $0.isEnabled }) {
+                            activeViewID = cronViews.first(where: { $0.isSystem && $0.isEnabled })?.id
+                                ?? cronViews.first(where: { $0.isEnabled })?.id
+                        }
+                    }
+                }
             }
         }
         isLoading = true
@@ -1107,7 +1113,7 @@ struct CronViewEditorSheet: View {
                 .transition(.scale(scale: 0.9).combined(with: .opacity))
         }
         }
-        .frame(width: 340, height: 540)
+        .frame(width: 340, height: 420)
         .animation(.nanoSpring, value: pickingRuleID)
         .task {
             let crons = await loadCounts()
@@ -1432,35 +1438,66 @@ struct ManageCronViewsSheet: View {
 struct CronRow: View {
     var cron: CronItem
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 if cron.isPinned == 1 {
                     Image(systemName: "pin.fill").font(.caption).foregroundColor(.orange)
                 }
                 Text(cron.name.isEmpty ? cron.command : cron.name)
-                    .font(.subheadline.weight(.medium))
+                    .font(.callout.weight(.semibold))
                     .foregroundColor(cron.isEnabled ? .primary : .secondary)
                     .lineLimit(1)
-                Spacer()
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
                 Text(cron.statusText)
-                    .font(.caption2)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(statusColor.opacity(0.15))
                     .foregroundColor(statusColor)
-                    .cornerRadius(6)
+                    .clipShape(Capsule())
+                    .fixedSize()
+                    .layoutPriority(1)
             }
-            Text(cron.command).font(.caption).foregroundColor(.secondary).lineLimit(1)
-            HStack(spacing: 10) {
-                Label(cron.schedule, systemImage: "clock").font(.caption2).foregroundColor(.secondary).lineLimit(1)
+            Text(cron.command)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            timingInfo
+        }
+        .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private var timingInfo: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                Label(cron.schedule, systemImage: "clock")
+                    .font(.caption).foregroundColor(.secondary).lineLimit(1)
                 if let t = cron.lastStartTime {
-                    Text("上次：\(formatDateTime(t))").font(.caption2).foregroundColor(.secondary).lineLimit(1)
+                    Text("上次：\(formatDateTime(t))")
+                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
                 }
                 if let d = cron.lastDuration {
-                    Text("耗时：\(formatDuration(d))").font(.caption2).foregroundColor(.secondary).lineLimit(1)
+                    Text("耗时：\(formatDuration(d))")
+                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                }
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Label(cron.schedule, systemImage: "clock")
+                    .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                HStack(spacing: 8) {
+                    if let t = cron.lastStartTime {
+                        Text("上次：\(formatDateTime(t))")
+                            .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                    }
+                    if let d = cron.lastDuration {
+                        Text("耗时：\(formatDuration(d))")
+                            .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                    }
                 }
             }
         }
-        .padding(.vertical, 2)
     }
     private var statusColor: Color {
         switch cron.status {
@@ -1643,6 +1680,7 @@ struct CronEditView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.dismiss) var dismiss
     var cron: CronItem?
+    var initialCommand: String = ""
     var onSaved: () async -> Void
 
     @State private var name = ""
@@ -1710,6 +1748,8 @@ struct CronEditView: View {
                     taskBefore = c.taskBefore
                     taskAfter = c.taskAfter
                     extraSchedulesText = c.extraSchedules.map(\.schedule).joined(separator: "\n")
+                } else if !initialCommand.isEmpty && command.isEmpty {
+                    command = initialCommand
                 }
             }
         }

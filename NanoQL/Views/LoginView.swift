@@ -11,10 +11,12 @@ struct LoginView: View {
         NavigationStack {
             VStack(spacing: 24) {
                 Spacer()
-                Image(systemName: "server.rack")
-                    .font(.system(size: 56))
-                    .foregroundColor(.accentColor)
-                Text("NanoQL")
+                Image("AppLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 96, height: 96)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                Text("QL")
                     .font(.largeTitle.bold())
                 Text("青龙面板客户端")
                     .foregroundColor(.secondary)

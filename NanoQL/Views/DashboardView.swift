@@ -18,6 +18,7 @@ struct DashboardView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
+                    ServerSwitcher()
                     if let errorText {
                         Text(errorText).foregroundColor(.red).font(.subheadline)
                     }
@@ -42,7 +43,7 @@ struct DashboardView: View {
                 }
             }
             .refreshable { await load() }
-            .task { await load() }
+            .task(id: appState.currentProfileID) { await load() }
             .overlay {
                 if isLoading && overview == nil { ProgressView().transition(.opacity) }
             }
@@ -356,25 +357,21 @@ struct DashboardTaskListView: View {
     @Environment(\.dismiss) var dismiss
     let mode: DashboardTaskListMode
     @State private var tasks: [DashboardTask] = []
+    @State private var crons: [CronItem] = []
     @State private var isLoading = false
 
     var body: some View {
         NavigationStack {
             List {
                 ForEach(tasks) { t in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(t.name).lineLimit(1)
-                            if !t.command.isEmpty {
-                                Text(t.command).font(.caption).foregroundColor(.secondary).lineLimit(1)
-                            }
+                    if let cron = crons.first(where: { $0.id == t.id }) {
+                        NavigationLink {
+                            CronDetailView(cron: cron) { await load() }
+                        } label: {
+                            taskRow(t)
                         }
-                        Spacer()
-                        if let c = mode.isSuccess ? t.successCount : t.failCount {
-                            Text("\(c) 次")
-                                .font(.caption)
-                                .foregroundColor(mode.isSuccess ? .green : .red)
-                        }
+                    } else {
+                        taskRow(t)
                     }
                 }
                 if tasks.isEmpty && !isLoading {
@@ -400,6 +397,25 @@ struct DashboardTaskListView: View {
             if let v = try? await api.dashboardSuccesses() { tasks = v.filter { !$0.deleted } }
         } else {
             if let v = try? await api.dashboardFailures() { tasks = v.filter { !$0.deleted } }
+        }
+        if let c = try? await api.listCrons() { crons = c }
+    }
+
+    @ViewBuilder
+    private func taskRow(_ t: DashboardTask) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.name).lineLimit(1)
+                if !t.command.isEmpty {
+                    Text(t.command).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                }
+            }
+            Spacer()
+            if let c = mode.isSuccess ? t.successCount : t.failCount {
+                Text("\(c) 次")
+                    .font(.caption)
+                    .foregroundColor(mode.isSuccess ? .green : .red)
+            }
         }
     }
 }

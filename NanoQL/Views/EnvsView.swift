@@ -14,6 +14,7 @@ struct EnvsView: View {
     @State private var importText = ""
     @State private var loadGeneration = 0
     @State private var scrollID: Int? = nil
+    @State private var pendingDelete: [Int]? = nil
 
     var body: some View {
         NavigationStack {
@@ -49,7 +50,7 @@ struct EnvsView: View {
                             }
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
-                                    Task { await deleteEnvsLocally([env.id]) }
+                                    pendingDelete = [env.id]
                                 } label: { Label("删除", systemImage: "trash") }.tint(.red)
                                 Button {
                                     editing = env
@@ -128,13 +129,13 @@ struct EnvsView: View {
                         .disabled(selection.isEmpty)
                         Spacer()
                         Button(role: .destructive) {
-                            Task { await deleteEnvsLocally(Array(selection)) }
+                            pendingDelete = Array(selection)
                         } label: { Image(systemName: "trash").font(.system(size: 22)).padding(.bottom, 8) }
                         .disabled(selection.isEmpty)
                     }
                 }
             }
-            .task { await load() }
+            .task { await load(animated: false) }
             .sheet(item: $editing) { item in
                 EnvEditView(env: item) { await load() }
             }
@@ -148,6 +149,20 @@ struct EnvsView: View {
                 if isLoading && envs.isEmpty { ProgressView().transition(.opacity) }
             }
             .animation(.easeInOut(duration: 0.2), value: isLoading)
+            .alert("确认删除变量", isPresented: Binding(
+                get: { pendingDelete != nil },
+                set: { if !$0 { pendingDelete = nil } }
+            )) {
+                Button("取消", role: .cancel) { pendingDelete = nil }
+                Button("删除", role: .destructive) {
+                    if let ids = pendingDelete {
+                        pendingDelete = nil
+                        Task { await deleteEnvsLocally(ids) }
+                    }
+                }
+            } message: {
+                Text("确认删除 \(pendingDelete?.count ?? 0) 个变量吗？此操作不可撤销")
+            }
         }
     }
 
@@ -244,24 +259,35 @@ struct EnvsView: View {
 struct EnvRow: View {
     var env: EnvItem
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(env.name).font(.subheadline.weight(.medium))
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Text(env.name)
+                    .font(.callout.weight(.semibold))
                     .foregroundColor(env.isEnabled ? .primary : .secondary)
                     .lineLimit(1)
-                Spacer()
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
                 Text(env.isEnabled ? "已启用" : "已禁用")
-                    .font(.caption2)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
                     .background((env.isEnabled ? Color.green : Color.red).opacity(0.15))
                     .foregroundColor(env.isEnabled ? .green : .red)
-                    .cornerRadius(6)
+                    .clipShape(Capsule())
+                    .fixedSize()
+                    .layoutPriority(1)
             }
 
-            Text(env.value).font(.caption).foregroundColor(.secondary)
+            Text(env.value)
+                .font(.caption).foregroundColor(.secondary)
                 .lineLimit(1)
-            Text(env.remarks.isEmpty ? " " : env.remarks)
-                .font(.caption2).foregroundColor(.secondary).lineLimit(1)
+                .truncationMode(.tail)
+            if !env.remarks.isEmpty {
+                Text(env.remarks)
+                    .font(.caption)
+                    .foregroundColor(.secondary.opacity(0.7))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)

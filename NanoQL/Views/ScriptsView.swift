@@ -9,9 +9,19 @@ struct ScriptsView: View {
     @State private var showNew = false
     @State private var newFilename = ""
     @State private var newPath = ""
-    @State private var showBatchImport = false
+    @State private var showUpload = false
+    @State private var showNewFolder = false
+    @State private var newFolderName = ""
+    @State private var newFolderPath = ""
+    @State private var showFromURL = false
+    @State private var urlString = ""
+    @State private var urlFilename = ""
+    @State private var urlPath = ""
+    @State private var showDirPicker = false
+    @State private var dirPickAction: ((String) -> Void)? = nil
     @State private var runTarget: ScriptNode? = nil
     @State private var importMessage: String? = nil
+    @State private var usedPaths: Set<String> = []
 
     var body: some View {
         NavigationStack {
@@ -20,7 +30,7 @@ struct ScriptsView: View {
             SearchHeader(text: $search, prompt: "搜索脚本")
             List {
                 ForEach(displayRoots) { node in
-                    ScriptNodeRow(node: node, onChanged: { Task { await load() } }, onRemove: { removeNodeLocally($0) }, onRun: { runTarget = $0 })
+                    ScriptNodeRow(node: node, onChanged: { Task { await load() } }, onRemove: { removeNodeLocally($0) }, onRun: { runTarget = $0 }, usedPaths: usedPaths)
                 }
             }
             .listStyle(.plain)
@@ -44,14 +54,29 @@ struct ScriptsView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
-                        Button { showNew = true } label: { Label("新建脚本", systemImage: "plus") }
-                        Button { showBatchImport = true } label: { Label("批量导入", systemImage: "square.and.arrow.down") }
+                        Button { showNew = true } label: { Label("添加空白文件", systemImage: "doc.badge.plus") }
+                        Button { showUpload = true } label: { Label("上传文件", systemImage: "square.and.arrow.up") }
+                        Button { showNewFolder = true } label: { Label("添加文件夹", systemImage: "folder.badge.plus") }
+                        Button { showFromURL = true } label: { Label("从链接获取文件", systemImage: "link") }
                     } label: { Image(systemName: "plus") }
                 }
             }
-            .fileImporter(isPresented: $showBatchImport, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result {
-                    Task { await batchImport(urls) }
+            .sheet(isPresented: $showUpload) {
+                DocumentPicker(onPick: { urls in
+                    showUpload = false
+                    dirPickAction = { path in
+                        Task { await batchImport(urls, path: path) }
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showDirPicker = true }
+                }, onCancel: {
+                    showUpload = false
+                })
+            }
+            .sheet(isPresented: $showDirPicker) {
+                DirectoryPickerView { path in
+                    showDirPicker = false
+                    dirPickAction?(path)
+                    dirPickAction = nil
                 }
             }
             .alert("导入结果", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
@@ -66,8 +91,7 @@ struct ScriptsView: View {
                         Section("新脚本") {
                             TextField("文件名，如 test.js", text: $newFilename)
                                 .autocapitalization(.none).disableAutocorrection(true)
-                            TextField("目录（留空为根目录）", text: $newPath)
-                                .autocapitalization(.none).disableAutocorrection(true)
+                            DirectoryPickerMenu(path: $newPath)
                         }
                     }
                     .navigationTitle("新建脚本")
@@ -75,6 +99,52 @@ struct ScriptsView: View {
                         ToolbarItem(placement: .navigationBarLeading) { Button("取消") { showNew = false } }
                         ToolbarItem(placement: .navigationBarTrailing) {
                             Button("创建") { Task { await createScript() } }
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: $showNewFolder) {
+                NavigationStack {
+                    Form {
+                        Section("新文件夹") {
+                            TextField("文件夹名", text: $newFolderName)
+                                .autocapitalization(.none).disableAutocorrection(true)
+                            DirectoryPickerMenu(path: $newFolderPath)
+                        }
+                    }
+                    .navigationTitle("新建文件夹")
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarLeading) { Button("取消") { showNewFolder = false } }
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("创建") {
+                                showNewFolder = false
+                                Task { await createFolder(name: newFolderName, path: newFolderPath) }
+                            }
+                            .disabled(newFolderName.isEmpty)
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: $showFromURL) {
+                NavigationStack {
+                    Form {
+                        Section("从链接获取") {
+                            TextField("文件链接 URL", text: $urlString)
+                                .autocapitalization(.none).disableAutocorrection(true)
+                            TextField("文件名（留空取链接末尾）", text: $urlFilename)
+                                .autocapitalization(.none).disableAutocorrection(true)
+                            DirectoryPickerMenu(path: $urlPath)
+                        }
+                    }
+                    .navigationTitle("从链接获取")
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarLeading) { Button("取消") { showFromURL = false } }
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("下载") {
+                                showFromURL = false
+                                Task { await downloadFromURL(urlString, filename: urlFilename, path: urlPath) }
+                            }
+                            .disabled(urlString.isEmpty)
                         }
                     }
                 }
@@ -121,8 +191,11 @@ struct ScriptsView: View {
         roots = strip(roots)
     }
 
-    private func batchImport(_ urls: [URL]) async {
-        guard let api = appState.api else { return }
+    private func batchImport(_ urls: [URL], path: String = "") async {
+        guard let api = appState.api else {
+            importMessage = "未登录，无法导入"
+            return
+        }
         var ok = 0
         var failed: [String] = []
         for url in urls {
@@ -134,7 +207,7 @@ struct ScriptsView: View {
                     failed.append(url.lastPathComponent)
                     continue
                 }
-                try await api.saveScript(ScriptSavePayload(filename: url.lastPathComponent, content: text, path: ""))
+                try await api.saveScript(ScriptSavePayload(filename: url.lastPathComponent, content: text, path: path))
                 ok += 1
             } catch {
                 failed.append(url.lastPathComponent)
@@ -142,6 +215,53 @@ struct ScriptsView: View {
         }
         importMessage = failed.isEmpty ? "成功导入 \(ok) 个脚本" : "成功 \(ok) 个，失败：\(failed.joined(separator: ", "))"
         await load()
+    }
+
+    private func createFolder(name: String, path: String) async {
+        guard let api = appState.api else {
+            importMessage = "未登录，无法创建"
+            return
+        }
+        do {
+            try await api.createDirectory(name, path: path)
+            importMessage = "已创建文件夹 \(name)"
+            newFolderName = ""
+            await load()
+        } catch {
+            importMessage = "创建失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func downloadFromURL(_ urlText: String, filename: String, path: String) async {
+        guard let api = appState.api else {
+            importMessage = "未登录，无法下载"
+            return
+        }
+        guard let url = URL(string: urlText) else {
+            importMessage = "链接格式无效"
+            return
+        }
+        do {
+            var request = URLRequest(url: url)
+            request.setValue("NanoQL-iOS/1.0", forHTTPHeaderField: "User-Agent")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                importMessage = "下载失败：HTTP \(http.statusCode)"
+                return
+            }
+            guard let text = String(data: data, encoding: .utf8) else {
+                importMessage = "下载内容不是文本"
+                return
+            }
+            let name = filename.isEmpty ? (url.lastPathComponent.isEmpty ? "script.txt" : url.lastPathComponent) : filename
+            try await api.saveScript(ScriptSavePayload(filename: name, content: text, path: path))
+            importMessage = "已从链接导入 \(name)"
+            urlString = ""
+            urlFilename = ""
+            await load()
+        } catch {
+            importMessage = "下载失败：\(error.localizedDescription)"
+        }
     }
 
     private func createScript() async {
@@ -162,13 +282,26 @@ struct ScriptsView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            let result = try await api.listScripts()
+            async let scripts = api.listScripts()
+            async let crons = api.listCrons()
+            let (result, cronList) = try await (scripts, crons)
 
             if result != roots { roots = result }
+            usedPaths = extractUsedPaths(cronList)
             errorText = nil
         } catch {
             if !error.isCancellation { errorText = error.localizedDescription }
         }
+    }
+
+    private func extractUsedPaths(_ crons: [CronItem]) -> Set<String> {
+        Set(crons.compactMap { cron -> String? in
+            let cmd = cron.command.trimmingCharacters(in: .whitespaces)
+            guard cmd.hasPrefix("task") else { return nil }
+            let rest = String(cmd.dropFirst(4)).trimmingCharacters(in: .whitespaces)
+            let path = rest.split(separator: " ").first.map(String.init) ?? rest
+            return path.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+        })
     }
 }
 
@@ -178,24 +311,40 @@ struct ScriptNodeRow: View {
     var onChanged: () -> Void
     var onRemove: (ScriptNode) -> Void = { _ in }
     var onRun: (ScriptNode) -> Void = { _ in }
+    var usedPaths: Set<String> = []
     @State private var showRename = false
     @State private var newName = ""
     @State private var errorText: String? = nil
+    @State private var showDeleteConfirm = false
 
     var body: some View {
+        Group {
         if node.isDirectory {
             DisclosureGroup {
                 ForEach(node.children ?? []) { child in
-                    ScriptNodeRow(node: child, onChanged: onChanged, onRemove: onRemove, onRun: onRun)
+                    ScriptNodeRow(node: child, onChanged: onChanged, onRemove: onRemove, onRun: onRun, usedPaths: usedPaths)
                 }
             } label: {
                 Label(node.title, systemImage: "folder")
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            showDeleteConfirm = true
+                        } label: { Label("删除", systemImage: "trash") }
+                    }
             }
         } else {
             NavigationLink {
                 ScriptEditorView(node: node)
             } label: {
-                Label(node.title, systemImage: "doc.text")
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.text")
+                    Text(node.title)
+                    Spacer()
+                    if !usedPaths.contains(node.key) {
+                        Text("未使用").font(.caption2).foregroundColor(.secondary)
+                    }
+                }
+                .foregroundColor(usedPaths.contains(node.key) ? .primary : .secondary)
             }
             .swipeActions(edge: .leading) {
                 Button {
@@ -216,11 +365,18 @@ struct ScriptNodeRow: View {
                 Button("取消", role: .cancel) {}
                 Button("确定") { Task { await rename() } }
             }
-            .alert("错误", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
-                Button("好") { errorText = nil }
-            } message: {
-                Text(errorText ?? "")
-            }
+        }
+        }
+        .confirmationDialog("确认删除文件夹", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
+            Button("删除", role: .destructive) { Task { await delete() } }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("确定删除文件夹 \(node.title)？会删除其中所有内容")
+        }
+        .alert("错误", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
+            Button("好") { errorText = nil }
+        } message: {
+            Text(errorText ?? "")
         }
     }
 
@@ -265,6 +421,7 @@ struct ScriptEditorView: View {
     @State private var previewChunks: [String] = []
     @State private var chunkIndex = 0
     @State private var shareURL: ShareURL? = nil
+    @State private var showAddToCron = false
     @State private var draftTask: Task<Void, Never>? = nil
 
     private let chunkSize = 20000
@@ -294,6 +451,14 @@ struct ScriptEditorView: View {
         .navigationTitle(node.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button {
+                    Task { await save() }
+                } label: {
+                    if isSaving { ProgressView() } else { Text("保存") }
+                }
+                .disabled(isSaving || content == original)
+            }
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Menu {
                     Button {
@@ -307,6 +472,9 @@ struct ScriptEditorView: View {
                         showRun = true
                     } label: { Label("运行", systemImage: "play.fill") }
                     Button {
+                        showAddToCron = true
+                    } label: { Label("添加到定时任务", systemImage: "clock") }
+                    Button {
                         let filename = node.filename.isEmpty ? "脚本" : node.filename
                         let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
                         try? content.write(to: url, atomically: true, encoding: .utf8)
@@ -315,12 +483,6 @@ struct ScriptEditorView: View {
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
-                Button {
-                    Task { await save() }
-                } label: {
-                    if isSaving { ProgressView() } else { Text("保存") }
-                }
-                .disabled(isSaving || content == original)
             }
         }
         .task { await load() }
@@ -334,6 +496,9 @@ struct ScriptEditorView: View {
         }
         .sheet(item: $shareURL) { wrapper in
             ShareSheet(items: [wrapper.url])
+        }
+        .sheet(isPresented: $showAddToCron) {
+            CronEditView(initialCommand: "task \(node.id)") {}
         }
         .alert("发现未保存草稿", isPresented: $showDraftRestore) {
             Button("恢复草稿") {
