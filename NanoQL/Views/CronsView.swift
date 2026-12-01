@@ -216,6 +216,17 @@ struct CronsView: View {
             .sheet(isPresented: $showNew) {
                 CronEditView(cron: nil) { await load() }
             }
+            .sheet(isPresented: $showViewEditor) {
+                CronViewEditorSheet(
+                    editingView: editingView,
+                    loadCounts: { await loadCountsCrons() },
+                    loadSubscriptions: { await loadSubscriptionsForEditor() },
+                    onSave: { payload in await saveView(payload) },
+                    onClose: { showViewEditor = false }
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
             .alert("确认删除", isPresented: Binding(
                 get: { deleteViewTarget != nil },
                 set: { if !$0 { deleteViewTarget = nil } }
@@ -388,7 +399,7 @@ struct CronsView: View {
     }
 
     private var popupKey: Int {
-        showAdhocSheet ? 1 : showManageViews ? 2 : showViewEditor ? 3 : 0
+        showAdhocSheet ? 1 : showManageViews ? 2 : 0
     }
 
     private func closePopups() {
@@ -439,14 +450,6 @@ struct CronsView: View {
                         showViewEditor = true
                     },
                     onDelete: { view in await deleteView(view) },
-                    onClose: closePopups
-                )
-            } else if showViewEditor {
-                CronViewEditorSheet(
-                    editingView: editingView,
-                    loadCounts: { await loadCountsCrons() },
-                    loadSubscriptions: { await loadSubscriptionsForEditor() },
-                    onSave: { payload in await saveView(payload) },
                     onClose: closePopups
                 )
             }
@@ -1030,22 +1033,9 @@ struct CronViewEditorSheet: View {
     }
 
     var body: some View {
-        ZStack {
-        VStack(spacing: 0) {
-            HStack {
-                Button("取消") { onClose() }
-                Spacer()
-                Text(editingView == nil ? "创建视图" : "编辑视图").font(.headline)
-                Spacer()
-                Button("保存") {
-                    Task { await save() }
-                }
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || saving)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            Divider()
-            ScrollView {
+        NavigationStack {
+            ZStack {
+                ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     sectionLabel("视图名称")
                     TextField("请输入视图名称", text: $name)
@@ -1105,22 +1095,32 @@ struct CronViewEditorSheet: View {
                 .padding(.bottom, 16)
             }
             .scrollDismissesKeyboard(.interactively)
-        }
-        if let rid = pickingRuleID, let idx = rules.firstIndex(where: { $0.id == rid }) {
-            Color.black.opacity(0.25)
-                .onTapGesture { pickingRuleID = nil }
-            checklistCard(rule: $rules[idx])
-                .transition(.scale(scale: 0.9).combined(with: .opacity))
-        }
-        }
-        .frame(width: 340, height: 420)
-        .animation(.nanoSpring, value: pickingRuleID)
-        .task {
+                if let rid = pickingRuleID, let idx = rules.firstIndex(where: { $0.id == rid }) {
+                    Color.black.opacity(0.25)
+                        .onTapGesture { pickingRuleID = nil }
+                    checklistCard(rule: $rules[idx])
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                }
+            }
+            .animation(.nanoSpring, value: pickingRuleID)
+            .navigationTitle(editingView == nil ? "创建视图" : "编辑视图")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("取消") { onClose() }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("保存") { Task { await save() } }
+                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || saving)
+                }
+            }
+            .task {
             let crons = await loadCounts()
             var seen = Set<String>()
             for c in crons { for l in c.labels { seen.insert(l) } }
             allLabels = seen.sorted()
             subscriptions = await loadSubscriptions()
+            }
         }
     }
 
