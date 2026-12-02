@@ -1,14 +1,16 @@
 import SwiftUI
 import UIKit
 
-enum CronSheet: Identifiable {
-    case manage
-    case edit(CronView?)
+enum CronPageSheet: Identifiable {
+    case editCron(CronItem?)
+    case manageViews
+    case editView(CronView?)
 
     var id: String {
         switch self {
-        case .manage: return "manage"
-        case .edit(let view): return "edit-\(view?.id ?? -1)"
+        case .editCron(let cron): return "editCron-\(cron?.id ?? -1)"
+        case .manageViews: return "manageViews"
+        case .editView(let view): return "editView-\(view?.id ?? -1)"
         }
     }
 }
@@ -19,15 +21,13 @@ struct CronsView: View {
     @State private var search = ""
     @State private var errorText: String? = nil
     @State private var isLoading = false
-    @State private var showNew = false
-    @State private var editing: CronItem? = nil
     @State private var cronViews: [CronView] = []
     @State private var activeViewID: Int? = nil
     @State private var viewsAvailable = false
     @State private var adhocStatuses: Set<Int> = []
     @State private var adhocLabels: Set<String> = []
     @State private var adhocAllLabels: [String] = []
-    @State private var activeSheet: CronSheet? = nil
+    @State private var pageSheet: CronPageSheet? = nil
     @State private var deleteViewTarget: CronView? = nil
     @State private var deleteCronTarget: [Int]? = nil
     @State private var searchTask: Task<Void, Never>? = nil
@@ -115,7 +115,7 @@ struct CronsView: View {
                     }
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Button {
-                            showNew = true
+                            pageSheet = .editCron(nil)
                         } label: { Image(systemName: "plus") }
                     }
                 }
@@ -158,32 +158,28 @@ struct CronsView: View {
                     appState.cronFilterStatuses = nil
                 }
             }
-            .sheet(item: $editing) { item in
-                CronEditView(cron: item) { await load() }
-            }
-            .sheet(isPresented: $showNew) {
-                CronEditView(cron: nil) { await load() }
-            }
-            .sheet(item: $activeSheet) { sheet in
+            .sheet(item: $pageSheet) { sheet in
                 switch sheet {
-                case .manage:
+                case .editCron(let cron):
+                    CronEditView(cron: cron) { await load() }
+                case .manageViews:
                     ManageCronViewsSheet(
                         views: cronViews,
                         onToggle: { view, enabled in await toggleView(view, enabled: enabled) },
                         onMove: { from, to in await moveView(from: from, to: to) },
-                        onEdit: { view in activeSheet = .edit(view) },
+                        onEdit: { view in pageSheet = .editView(view) },
                         onDelete: { view in await deleteView(view) },
-                        onClose: { activeSheet = nil }
+                        onClose: { pageSheet = nil }
                     )
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
-                case .edit(let view):
+                case .editView(let view):
                     CronViewEditorSheet(
                         editingView: view,
                         loadCounts: { await loadCountsCrons() },
                         loadSubscriptions: { await loadSubscriptionsForEditor() },
                         onSave: { payload in await saveView(payload) },
-                        onClose: { activeSheet = nil }
+                        onClose: { pageSheet = nil }
                     )
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
@@ -256,7 +252,7 @@ struct CronsView: View {
             } label: { Label("删除", systemImage: "trash") }
             .tint(.red)
             Button {
-                editing = cron
+                pageSheet = .editCron(cron)
             } label: { Label("编辑", systemImage: "pencil") }
             .tint(.gray)
             if cron.isEnabled {
@@ -436,23 +432,23 @@ struct CronsView: View {
                     Task { await load() }
                 },
                 onCreateView: {
-                    activeSheet = .edit(nil)
+                    pageSheet = .editView(nil)
                 },
                 onEditView: { view in
-                    activeSheet = .edit(view)
+                    pageSheet = .editView(view)
                 },
                 onDeleteView: { view in
                     deleteViewTarget = view
                 },
                 onManageViews: {
-                    activeSheet = .manage
+                    pageSheet = .manageViews
                 }
             )
         }
     }
 
     private func closePopups() {
-        activeSheet = nil
+        pageSheet = nil
     }
 
     private var activeFilterChips: some View {
@@ -534,19 +530,27 @@ struct CronsView: View {
         return (try? await api.listSubscriptions()) ?? []
     }
 
-    private func saveView(_ payload: CronViewPayload) async {
-        guard let api = appState.api else { return }
+    private func saveView(_ payload: CronViewPayload) async -> (Bool, String?) {
+        guard let api = appState.api else { return (false, "未连接服务器") }
         do {
             if payload.id != nil { try await api.updateCronView(payload) }
             else { try await api.createCronView(payload) }
             await load(refreshViews: true)
+            return (true, nil)
         } catch {
-            if !error.isCancellation { errorText = error.localizedDescription }
+            let message = error.isCancellation ? nil : error.localizedDescription
+            if let message { errorText = message }
+            return (false, message)
         }
     }
 
     private func toggleView(_ view: CronView, enabled: Bool) async {
-        guard let api = appState.api else { return }
+        guard let api = appState.api else {
+            if let idx = cronViews.firstIndex(where: { $0.id == view.id }) {
+                cronViews[idx].isDisabled = enabled ? 0 : 1
+            }
+            return
+        }
 
         if let idx = cronViews.firstIndex(where: { $0.id == view.id }) {
             cronViews[idx].isDisabled = enabled ? 0 : 1
@@ -562,6 +566,9 @@ struct CronsView: View {
             }
         } catch {
             if !error.isCancellation { errorText = error.localizedDescription }
+            if let idx = cronViews.firstIndex(where: { $0.id == view.id }) {
+                cronViews[idx].isDisabled = enabled ? 1 : 0
+            }
             await load(refreshViews: true)
         }
     }

@@ -12,12 +12,14 @@ struct UIKitTextView: UIViewRepresentable {
         let textView = UITextView()
         let placeholderLabel = UILabel()
         textView.font = .preferredFont(forTextStyle: .subheadline)
+        textView.adjustsFontForContentSizeCategory = true
         textView.backgroundColor = .clear
         textView.isScrollEnabled = true
         textView.textContainerInset = .zero
         textView.delegate = context.coordinator
         placeholderLabel.text = placeholder
         placeholderLabel.font = textView.font
+        placeholderLabel.adjustsFontForContentSizeCategory = true
         placeholderLabel.textColor = .placeholderText
         placeholderLabel.isUserInteractionEnabled = false
         placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -42,6 +44,8 @@ struct UIKitTextView: UIViewRepresentable {
         if textView.markedTextRange == nil, textView.text != text {
             textView.text = text
         }
+        context.coordinator.placeholderLabel?.text = placeholder
+        context.coordinator.placeholderLabel?.font = textView.font
         context.coordinator.placeholderLabel?.isHidden = !textView.text.isEmpty
         if isFocused && !textView.isFirstResponder {
             textView.becomeFirstResponder()
@@ -69,7 +73,7 @@ struct UIKitTextView: UIViewRepresentable {
         init(_ parent: UIKitTextView) { self.parent = parent }
 
         func textViewDidChange(_ textView: UITextView) {
-            parent.text = textView.text
+            if textView.markedTextRange == nil { parent.text = textView.text }
             placeholderLabel?.isHidden = !textView.text.isEmpty
         }
 

@@ -208,10 +208,12 @@ struct DashboardView: View {
     }
 
     private func load() async {
-        guard let api = appState.api else { return }
-
         loadGeneration += 1
         let generation = loadGeneration
+        guard let api = appState.api else {
+            isLoading = false
+            return
+        }
         if overview == nil, let pid = appState.currentProfileID {
             let cachedOverview = await CacheStore.load(DashboardOverview.self, profileID: pid, key: "dashboardOverview")
             let cachedSystemInfo = await CacheStore.load(SystemInfo.self, profileID: pid, key: "systemInfo")
@@ -228,8 +230,9 @@ struct DashboardView: View {
         let flagKey = pid.map { "dashboardUnsupported.\($0)" }
         if let flagKey, UserDefaults.standard.bool(forKey: flagKey) {
             unsupported = true
-            _ = await loadFallbackOverview(api: api)
+            _ = await loadFallbackOverview(api: api, generation: generation)
             if let v = try? await api.systemInfo() {
+                guard generation == loadGeneration else { return }
                 systemInfo = v
                 if let pid { Task { await CacheStore.save(v, profileID: pid, key: "systemInfo") } }
             }
@@ -243,41 +246,54 @@ struct DashboardView: View {
         async let labelsR = opt { try await api.dashboardLabels() }
         async let infoR = opt { try await api.systemInfo() }
         do {
-            overview = try await api.dashboardOverview()
+            let ov = try await api.dashboardOverview()
+            guard generation == loadGeneration else { return }
+            overview = ov
             unsupported = false
             if let flagKey { UserDefaults.standard.removeObject(forKey: flagKey) }
             if let pid = appState.currentProfileID, let overview {
                 Task { await CacheStore.save(overview, profileID: pid, key: "dashboardOverview") }
             }
         } catch {
+            guard generation == loadGeneration else { return }
             if !error.isCancellation {
 
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 if let v = try? await api.dashboardOverview() {
+                    guard generation == loadGeneration else { return }
                     overview = v
                     unsupported = false
                     if let flagKey { UserDefaults.standard.removeObject(forKey: flagKey) }
                     if let pid = appState.currentProfileID {
                         Task { await CacheStore.save(v, profileID: pid, key: "dashboardOverview") }
                     }
-                } else if await loadFallbackOverview(api: api) {
-
-                    unsupported = true
-                    if let flagKey { UserDefaults.standard.set(true, forKey: flagKey) }
-                    appState.refreshDashboardSupported()
-                } else if overview == nil {
-                    errorText = error.localizedDescription
+                } else {
+                    let loadedFallback = await loadFallbackOverview(api: api, generation: generation)
+                    guard generation == loadGeneration else { return }
+                    if loadedFallback {
+                        unsupported = true
+                        if let flagKey { UserDefaults.standard.set(true, forKey: flagKey) }
+                        appState.refreshDashboardSupported()
+                    } else if overview == nil {
+                        errorText = error.localizedDescription
+                    }
                 }
             }
         }
-        systemRuntime = await systemR ?? systemRuntime
-        if let v = await topTimeR { topTime = v }
-        if let v = await topCountR { topCount = v }
-        if let v = await labelsR { labels = v }
-        if let v = await infoR {
-            systemInfo = v
+        let system = await systemR
+        let topTime = await topTimeR
+        let topCount = await topCountR
+        let labels = await labelsR
+        let info = await infoR
+        guard generation == loadGeneration else { return }
+        systemRuntime = system ?? systemRuntime
+        if let topTime { self.topTime = topTime }
+        if let topCount { self.topCount = topCount }
+        if let labels { self.labels = labels }
+        if let info {
+            systemInfo = info
             if let pid = appState.currentProfileID {
-                Task { await CacheStore.save(v, profileID: pid, key: "systemInfo") }
+                Task { await CacheStore.save(info, profileID: pid, key: "systemInfo") }
             }
         }
     }
@@ -291,8 +307,8 @@ struct DashboardView: View {
         }
     }
 
-    private func loadFallbackOverview(api: APIClient) async -> Bool {
-        guard let crons = try? await api.listCrons() else { return false }
+    private func loadFallbackOverview(api: APIClient, generation: Int) async -> Bool {
+        guard let crons = try? await api.listCrons(), generation == loadGeneration else { return false }
         var o = DashboardOverview()
         o.total = crons.count
         o.enabled = crons.filter { $0.isEnabled }.count

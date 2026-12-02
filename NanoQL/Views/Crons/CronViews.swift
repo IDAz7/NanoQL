@@ -19,9 +19,12 @@ struct CronTelegramTopBar: View {
 
     @Namespace private var capsuleNamespace
     @State private var capsuleFrames: [Int: CGRect] = [:]
-    @State private var dragCenter: CGFloat?
-    @State private var dragFingerOffset: CGFloat?
-    @State private var dragStartIndex: Int?
+    private struct DragState {
+        var center: CGFloat
+        var fingerOffset: CGFloat
+        var startIndex: Int
+    }
+    @State private var dragState: DragState? = nil
 
     private var enabledViews: [CronView] {
         views.filter(\.isEnabled).sorted { $0.position > $1.position }
@@ -34,13 +37,13 @@ struct CronTelegramTopBar: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: 43)
-            .glassBar()
+            .modifier(NanoAdaptiveBarGlassModifier())
             .coordinateSpace(name: "cronCapsuleBar")
             .onPreferenceChange(CronCapsuleFramesKey.self) { capsuleFrames = $0 }
             .overlayPreferenceValue(CronCapsuleFramesKey.self) { frames in
                 GeometryReader { _ in
-                    if let dragCenter,
-                       let frame = highlightFrame(center: dragCenter, frames: frames) {
+                    if let dragState,
+                       let frame = highlightFrame(center: dragState.center, frames: frames) {
                         glassHighlight
                             .frame(width: frame.width, height: frame.height)
                             .position(x: frame.midX, y: frame.midY)
@@ -54,26 +57,31 @@ struct CronTelegramTopBar: View {
                         guard abs(drag.translation.width) > abs(drag.translation.height),
                               let selectedIndex = enabledViews.firstIndex(where: { $0.id == selectedViewID }),
                               let frame = capsuleFrames[enabledViews[selectedIndex].id] else { return }
-                        if dragStartIndex == nil {
-                            dragStartIndex = selectedIndex
-                            dragFingerOffset = frame.midX - drag.startLocation.x
+                        if dragState == nil {
+                            guard frame.contains(drag.startLocation) else { return }
+                            dragState = DragState(
+                                center: frame.midX,
+                                fingerOffset: frame.midX - drag.startLocation.x,
+                                startIndex: selectedIndex
+                            )
                         }
-                        dragCenter = drag.location.x + (dragFingerOffset ?? 0)
+                        guard var state = dragState else { return }
+                        state.center = drag.location.x + state.fingerOffset
+                        dragState = state
                     }
                     .onEnded { drag in
-                        defer { dragCenter = nil; dragFingerOffset = nil; dragStartIndex = nil }
-                        guard let dragStartIndex, enabledViews.indices.contains(dragStartIndex),
-                              let dragCenter else { return }
+                        defer { dragState = nil }
+                        guard let dragState, enabledViews.indices.contains(dragState.startIndex) else { return }
 
                         let flick = drag.predictedEndTranslation.width - drag.translation.width
                         let targetIndex: Int
                         if abs(flick) > 90 {
-                            targetIndex = min(max(dragStartIndex + (flick > 0 ? 1 : -1), 0), enabledViews.count - 1)
+                            targetIndex = min(max(dragState.startIndex + (flick > 0 ? 1 : -1), 0), enabledViews.count - 1)
                         } else {
                             targetIndex = enabledViews.indices.compactMap { index -> (Int, CGFloat)? in
                                 guard let frame = capsuleFrames[enabledViews[index].id] else { return nil }
-                                return (index, abs(frame.midX - dragCenter))
-                            }.min { $0.1 < $1.1 }?.0 ?? dragStartIndex
+                                return (index, abs(frame.midX - dragState.center))
+                            }.min { $0.1 < $1.1 }?.0 ?? dragState.startIndex
                         }
                         select(enabledViews[targetIndex])
                     }
@@ -91,8 +99,7 @@ struct CronTelegramTopBar: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.primary)
                     .frame(width: 30, height: 30)
-                    .background(Capsule().fill(.ultraThinMaterial))
-                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                    .modifier(NanoThinGlassCapsuleModifier())
                     .contentShape(Capsule())
             }
             .menuStyle(.automatic)
@@ -131,7 +138,7 @@ struct CronTelegramTopBar: View {
                 .padding(.horizontal, 12)
                 .frame(height: 35)
                 .modifier(NanoAdaptivePillModifier(
-                    isSelected: selected && dragCenter == nil,
+                    isSelected: selected && dragState == nil,
                     id: "view_\(view.id)",
                     namespace: capsuleNamespace
                 ))
@@ -306,7 +313,7 @@ struct CronViewEditorSheet: View {
     var editingView: CronView?
     var loadCounts: () async -> [CronItem]
     var loadSubscriptions: () async -> [SubscriptionItem]
-    var onSave: (CronViewPayload) async -> Void
+    var onSave: (CronViewPayload) async -> (Bool, String?)
     var onClose: () -> Void = {}
 
     @State private var name = ""
@@ -317,6 +324,7 @@ struct CronViewEditorSheet: View {
     @State private var allLabels: [String] = []
     @State private var subscriptions: [SubscriptionItem] = []
     @State private var saving = false
+    @State private var saveError: String? = nil
     @State private var pickingRuleID: UUID? = nil
 
     private let properties: [(value: String, title: String)] = [
@@ -333,7 +341,7 @@ struct CronViewEditorSheet: View {
     init(editingView: CronView?,
          loadCounts: @escaping () async -> [CronItem],
          loadSubscriptions: @escaping () async -> [SubscriptionItem],
-         onSave: @escaping (CronViewPayload) async -> Void,
+         onSave: @escaping (CronViewPayload) async -> (Bool, String?),
          onClose: @escaping () -> Void = {}) {
         self.editingView = editingView
         self.loadCounts = loadCounts
@@ -449,6 +457,7 @@ struct CronViewEditorSheet: View {
             allLabels = seen.sorted()
             subscriptions = await loadSubscriptions()
             }
+            .errorToast(saveError)
         }
     }
 
@@ -637,8 +646,10 @@ struct CronViewEditorSheet: View {
             filterRelation: relation,
             id: editingView?.id
         )
-        await onSave(payload)
-        onClose()
+        saveError = nil
+        let (saved, error) = await onSave(payload)
+        if saved { onClose() }
+        else { saveError = error }
     }
 }
 
@@ -755,7 +766,7 @@ struct ManageCronViewsSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { localViews = views }
         .onChange(of: views) { new in
-            if new.map(\.id) != localViews.map(\.id) { localViews = new }
+            if new != localViews { localViews = new }
         }
         .alert("确认删除", isPresented: Binding(
             get: { deleteTarget != nil },

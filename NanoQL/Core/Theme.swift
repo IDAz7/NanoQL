@@ -104,7 +104,7 @@ struct SearchHeader: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundColor(.secondary)
                     .font(.system(size: 14))
-                UIKitTextField(text: $text, isFocused: $focused, placeholder: prompt)
+                UIKitTextField(text: $text, isFocused: $focused, placeholder: prompt, adjustsFontForContentSizeCategory: false)
                     .frame(height: 28)
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill")
@@ -168,50 +168,6 @@ extension View {
         }
     }
 
-    func glassCapsule(selected: Bool) -> some View {
-        if #available(iOS 26.0, *) {
-            if selected {
-                return AnyView(
-                    self
-                        .foregroundColor(.white)
-                        .background(Color.accentColor, in: Capsule())
-                        .animation(.nanoSpring, value: selected)
-                )
-            }
-            return AnyView(
-                self
-                    .foregroundColor(.primary)
-                    .glassEffect(.regular, in: Capsule())
-                    .animation(.nanoSpring, value: selected)
-            )
-        }
-        return AnyView(
-            self
-                .foregroundColor(selected ? .white : .primary)
-                .background(
-                    Capsule().fill(selected ? AnyShapeStyle(Color.accentColor)
-                                            : AnyShapeStyle(.regularMaterial))
-                )
-                .overlay(
-                    Capsule().strokeBorder(Color.primary.opacity(selected ? 0 : 0.08), lineWidth: 0.5)
-                )
-                .animation(.nanoSpring, value: selected)
-        )
-    }
-
-    func glassBar() -> some View {
-        if #available(iOS 26.0, *) {
-            return AnyView(self.glassEffect(.regular, in: Capsule()))
-        }
-        return AnyView(
-            self
-                .background(Capsule().fill(.regularMaterial))
-                .overlay(
-                    Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-                )
-        )
-    }
-
     func glassCard(radius: CGFloat = 22) -> some View {        if #available(iOS 26.0, *) {
             return AnyView(
                 self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
@@ -242,13 +198,19 @@ struct NanoAdaptiveBarGlassModifier: ViewModifier {
             content.glassEffect(.regular, in: Capsule())
         } else {
             content
-                .background(.ultraThinMaterial, in: Capsule())
+                .background(Capsule().fill(.regularMaterial))
                 .overlay(
-                    Capsule()
-                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                    Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
                 )
-                .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
         }
+    }
+}
+
+struct NanoThinGlassCapsuleModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(Capsule().fill(.ultraThinMaterial))
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
     }
 }
 

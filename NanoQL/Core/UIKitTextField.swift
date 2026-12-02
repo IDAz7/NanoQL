@@ -5,11 +5,13 @@ struct UIKitTextField: UIViewRepresentable {
     @Binding var text: String
     @Binding var isFocused: Bool
     var placeholder: String
+    var adjustsFontForContentSizeCategory = true
 
     func makeUIView(context: Context) -> UITextField {
         let field = UITextField()
         field.placeholder = placeholder
         field.font = .preferredFont(forTextStyle: .subheadline)
+        field.adjustsFontForContentSizeCategory = adjustsFontForContentSizeCategory
         field.borderStyle = .none
         field.clearButtonMode = .never
         field.autocapitalizationType = .none
@@ -25,6 +27,7 @@ struct UIKitTextField: UIViewRepresentable {
     func updateUIView(_ field: UITextField, context: Context) {
         context.coordinator.parent = self
         if field.markedTextRange == nil, field.text != text { field.text = text }
+        if field.placeholder != placeholder { field.placeholder = placeholder }
         if isFocused && !field.isFirstResponder {
             field.becomeFirstResponder()
         } else if !isFocused && field.isFirstResponder {
@@ -40,7 +43,7 @@ struct UIKitTextField: UIViewRepresentable {
         init(_ parent: UIKitTextField) { self.parent = parent }
 
         @objc func changed(_ field: UITextField) {
-            parent.text = field.text ?? ""
+            if field.markedTextRange == nil { parent.text = field.text ?? "" }
         }
 
         func textFieldDidBeginEditing(_ textField: UITextField) {
