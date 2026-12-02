@@ -10,9 +10,6 @@ struct ConfigsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let errorText {
-                Text(errorText).foregroundColor(.red).font(.subheadline).padding(.horizontal)
-            }
             List {
                 ForEach(files, id: \.self) { name in
                     NavigationLink {
@@ -24,6 +21,7 @@ struct ConfigsView: View {
             }
             .listStyle(.plain)
         }
+        .errorToast(errorText)
         .navigationTitle("配置文件")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -63,15 +61,13 @@ struct ConfigEditorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let errorText {
-                Text(errorText).foregroundColor(.red).font(.subheadline).padding(.horizontal)
-            }
             if isLoading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 CodeEditor(text: $content, language: languageForFile(name))
             }
         }
+        .errorToast(errorText)
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

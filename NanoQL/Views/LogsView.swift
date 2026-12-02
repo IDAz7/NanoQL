@@ -8,9 +8,6 @@ struct LogsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let errorText {
-                Text(errorText).foregroundColor(.red).font(.subheadline).padding(.horizontal)
-            }
             List {
                 ForEach(roots) { node in
                     LogNodeRow(node: node)
@@ -18,6 +15,7 @@ struct LogsView: View {
             }
             .listStyle(.plain)
         }
+        .errorToast(errorText)
         .navigationTitle("系统日志")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {

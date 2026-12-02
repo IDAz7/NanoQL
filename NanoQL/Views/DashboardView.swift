@@ -13,15 +13,13 @@ struct DashboardView: View {
     @State private var isLoading = false
     @State private var updateInfo: UpdateCheckInfo? = nil
     @State private var checkingUpdate = false
+    @State private var loadGeneration = 0
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     ServerSwitcher()
-                    if let errorText {
-                        Text(errorText).foregroundColor(.red).font(.subheadline)
-                    }
                     if unsupported {
                         Text("当前面板版本不支持仪表盘统计，仅显示任务概览")
                             .foregroundColor(.secondary).font(.subheadline)
@@ -34,6 +32,7 @@ struct DashboardView: View {
                 .padding()
             }
             .groupedPage()
+            .errorToast(errorText)
             .navigationTitle("仪表盘")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -44,6 +43,7 @@ struct DashboardView: View {
             }
             .refreshable { await load() }
             .task(id: appState.currentProfileID) { await load() }
+            .task(id: appState.dashboardReloadTrigger) { await load() }
             .overlay {
                 if isLoading && overview == nil { ProgressView().transition(.opacity) }
             }
@@ -210,12 +210,18 @@ struct DashboardView: View {
     private func load() async {
         guard let api = appState.api else { return }
 
+        loadGeneration += 1
+        let generation = loadGeneration
         if overview == nil, let pid = appState.currentProfileID {
-            overview = CacheStore.load(DashboardOverview.self, profileID: pid, key: "dashboardOverview")
-            systemInfo = CacheStore.load(SystemInfo.self, profileID: pid, key: "systemInfo")
+            let cachedOverview = await CacheStore.load(DashboardOverview.self, profileID: pid, key: "dashboardOverview")
+            let cachedSystemInfo = await CacheStore.load(SystemInfo.self, profileID: pid, key: "systemInfo")
+            // 等待期间切了服务器或触发了新 load：丢弃这次读到的旧缓存
+            guard generation == loadGeneration else { return }
+            overview = cachedOverview
+            systemInfo = cachedSystemInfo
         }
         isLoading = true
-        defer { isLoading = false }
+        defer { if generation == loadGeneration { isLoading = false } }
         errorText = nil
 
         let pid = appState.currentProfileID
@@ -225,7 +231,7 @@ struct DashboardView: View {
             _ = await loadFallbackOverview(api: api)
             if let v = try? await api.systemInfo() {
                 systemInfo = v
-                if let pid { CacheStore.save(v, profileID: pid, key: "systemInfo") }
+                if let pid { Task { await CacheStore.save(v, profileID: pid, key: "systemInfo") } }
             }
             return
         }
@@ -241,7 +247,7 @@ struct DashboardView: View {
             unsupported = false
             if let flagKey { UserDefaults.standard.removeObject(forKey: flagKey) }
             if let pid = appState.currentProfileID, let overview {
-                CacheStore.save(overview, profileID: pid, key: "dashboardOverview")
+                Task { await CacheStore.save(overview, profileID: pid, key: "dashboardOverview") }
             }
         } catch {
             if !error.isCancellation {
@@ -252,7 +258,7 @@ struct DashboardView: View {
                     unsupported = false
                     if let flagKey { UserDefaults.standard.removeObject(forKey: flagKey) }
                     if let pid = appState.currentProfileID {
-                        CacheStore.save(v, profileID: pid, key: "dashboardOverview")
+                        Task { await CacheStore.save(v, profileID: pid, key: "dashboardOverview") }
                     }
                 } else if await loadFallbackOverview(api: api) {
 
@@ -271,7 +277,7 @@ struct DashboardView: View {
         if let v = await infoR {
             systemInfo = v
             if let pid = appState.currentProfileID {
-                CacheStore.save(v, profileID: pid, key: "systemInfo")
+                Task { await CacheStore.save(v, profileID: pid, key: "systemInfo") }
             }
         }
     }

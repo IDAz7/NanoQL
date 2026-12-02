@@ -143,14 +143,14 @@ struct SettingsView: View {
         .task {
 
             if systemInfo == nil, let pid = appState.currentProfileID {
-                systemInfo = CacheStore.load(SystemInfo.self, profileID: pid, key: "systemInfo")
+                systemInfo = await CacheStore.load(SystemInfo.self, profileID: pid, key: "systemInfo")
             }
             if let api = appState.api {
                 userInfo = try? await api.userInfo()
                 if let info = try? await api.systemInfo() {
                     systemInfo = info
                     if let pid = appState.currentProfileID {
-                        CacheStore.save(info, profileID: pid, key: "systemInfo")
+                        Task { await CacheStore.save(info, profileID: pid, key: "systemInfo") }
                     }
                 }
             }
@@ -181,7 +181,7 @@ struct UserSettingsView: View {
                 Section { Text(message).foregroundColor(.green) }
             }
             if let errorText {
-                Section { Text(errorText).foregroundColor(.red) }
+                Section { Text(errorText).foregroundColor(.red).font(.footnote) }
             }
         }
         .navigationTitle("用户信息")
@@ -252,7 +252,7 @@ struct TwoFactorView: View {
                 Section { Text(message).foregroundColor(.green) }
             }
             if let errorText {
-                Section { Text(errorText).foregroundColor(.red) }
+                Section { Text(errorText).foregroundColor(.red).font(.footnote) }
             }
         }
         .navigationTitle("两步验证")
@@ -339,6 +339,10 @@ struct NotificationSettingsView: View {
     @State private var message: String? = nil
     @State private var errorText: String? = nil
     @State private var isLoading = true
+    @State private var barkGroupFocused = false
+    @State private var aibotkTypeFocused = false
+    @State private var aibotkNameFocused = false
+    @State private var webhookBodyFocused = false
 
     var body: some View {
         Form {
@@ -357,7 +361,7 @@ struct NotificationSettingsView: View {
                 Section { Text(message).foregroundColor(.green) }
             }
             if let errorText {
-                Section { Text(errorText).foregroundColor(.red) }
+                Section { Text(errorText).foregroundColor(.red).font(.footnote) }
             }
         }
         .navigationTitle("通知渠道")
@@ -403,7 +407,7 @@ struct NotificationSettingsView: View {
                 TextField("推送地址（含 Key）", text: binding(\.barkPush)).autocapitalization(.none)
                 TextField("图标 URL", text: binding(\.barkIcon)).autocapitalization(.none)
                 TextField("铃声（可选）", text: binding(\.barkSound)).autocapitalization(.none)
-                TextField("分组", text: binding(\.barkGroup))
+                UIKitTextField(text: binding(\.barkGroup), isFocused: $barkGroupFocused, placeholder: "分组")
                 TextField("级别", text: binding(\.barkLevel))
                 TextField("跳转 URL（可选）", text: binding(\.barkUrl)).autocapitalization(.none)
             }
@@ -436,8 +440,8 @@ struct NotificationSettingsView: View {
         case "aibotk":
             Section("智能微秘书") {
                 TextField("Key", text: binding(\.aibotkKey)).autocapitalization(.none)
-                TextField("类型", text: binding(\.aibotkType))
-                TextField("名称", text: binding(\.aibotkName))
+                UIKitTextField(text: binding(\.aibotkType), isFocused: $aibotkTypeFocused, placeholder: "类型")
+                UIKitTextField(text: binding(\.aibotkName), isFocused: $aibotkNameFocused, placeholder: "名称")
             }
         case "iGot":
             Section("iGot") {
@@ -482,7 +486,7 @@ struct NotificationSettingsView: View {
                 TextField("方法（GET/POST/PUT）", text: binding(\.webhookMethod)).autocapitalization(.none)
                 TextField("Content-Type", text: binding(\.webhookContentType)).autocapitalization(.none)
                 TextField("Headers（JSON）", text: binding(\.webhookHeaders), axis: .vertical).lineLimit(2...4)
-                TextField("Body", text: binding(\.webhookBody), axis: .vertical).lineLimit(2...4)
+                UIKitTextView(text: binding(\.webhookBody), isFocused: $webhookBodyFocused, placeholder: "Body", lineLimit: 2...4)
             }
         case "Chronocat":
             Section("Chronocat") {
@@ -542,15 +546,17 @@ struct NotificationSettingsView: View {
 struct NotifyTestView: View {
     @EnvironmentObject var appState: AppState
     @State private var title = "QL 测试通知"
+    @State private var titleFocused = false
     @State private var content = "这是一条测试通知"
+    @State private var contentFocused = false
     @State private var message: String? = nil
     @State private var errorText: String? = nil
 
     var body: some View {
         Form {
             Section("通知内容") {
-                TextField("标题", text: $title)
-                TextField("内容", text: $content, axis: .vertical).lineLimit(2...5)
+                UIKitTextField(text: $title, isFocused: $titleFocused, placeholder: "标题")
+                UIKitTextView(text: $content, isFocused: $contentFocused, placeholder: "内容", lineLimit: 2...5)
             }
             Section {
                 Button("发送") { Task { await send() } }
@@ -559,7 +565,7 @@ struct NotifyTestView: View {
                 Section { Text(message).foregroundColor(.green) }
             }
             if let errorText {
-                Section { Text(errorText).foregroundColor(.red) }
+                Section { Text(errorText).foregroundColor(.red).font(.footnote) }
             }
         }
         .navigationTitle("发送测试通知")
@@ -580,6 +586,7 @@ struct NotifyTestView: View {
 struct SystemConfigView: View {
     @EnvironmentObject var appState: AppState
     @State private var config = SystemConfig()
+    @State private var panelTitleFocused = false
     @State private var message: String? = nil
     @State private var errorText: String? = nil
     @State private var isLoading = true
@@ -587,7 +594,7 @@ struct SystemConfigView: View {
     var body: some View {
         Form {
             Section("面板") {
-                TextField("面板标题", text: binding(\.panelTitle))
+                UIKitTextField(text: binding(\.panelTitle), isFocused: $panelTitleFocused, placeholder: "面板标题")
                 TextField("语言", text: binding(\.lang))
                 TextField("时区", text: binding(\.timezone)).autocapitalization(.none)
             }
@@ -609,7 +616,7 @@ struct SystemConfigView: View {
                 Section { Text(message).foregroundColor(.green) }
             }
             if let errorText {
-                Section { Text(errorText).foregroundColor(.red) }
+                Section { Text(errorText).foregroundColor(.red).font(.footnote) }
             }
         }
         .navigationTitle("系统设置")

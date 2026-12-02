@@ -10,9 +10,12 @@ struct DependenciesView: View {
     @State private var showAdd = false
     @State private var newNames = ""
     @State private var newRemark = ""
+    @State private var newRemarkFocused = false
+    @State private var loadGeneration = 0
 
     var body: some View {
         VStack(spacing: 0) {
+            SearchHeader(text: $search, prompt: "搜索依赖")
             Picker("类型", selection: $typeFilter) {
                 Text("Node.js").tag(0)
                 Text("Python").tag(1)
@@ -21,10 +24,6 @@ struct DependenciesView: View {
             .pickerStyle(.segmented)
             .padding(8)
             .onChange(of: typeFilter) { _ in Task { await load() } }
-
-            if let errorText {
-                Text(errorText).foregroundColor(.red).font(.subheadline).padding(.horizontal)
-            }
 
             List {
                 ForEach(filtered) { dep in
@@ -70,8 +69,8 @@ struct DependenciesView: View {
             .scrollContentBackground(.hidden)
         }
         .groupedPage()
+        .errorToast(errorText)
         .navigationTitle("依赖管理")
-        .searchable(text: $search, prompt: "搜索依赖")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button { showAdd = true } label: { Image(systemName: "plus") }
@@ -88,7 +87,7 @@ struct DependenciesView: View {
                             .lineLimit(3...8)
                     }
                     Section("备注") {
-                        TextField("备注（可选）", text: $newRemark)
+                        UIKitTextField(text: $newRemark, isFocused: $newRemarkFocused, placeholder: "备注（可选）")
                     }
                 }
                 .navigationTitle("安装依赖")
@@ -141,14 +140,20 @@ struct DependenciesView: View {
     private func load(animated: Bool = true) async {
         guard let api = appState.api else { return }
 
+        loadGeneration += 1
+        let generation = loadGeneration
         if let pid = appState.currentProfileID,
-           let cached = CacheStore.load([DependencyItem].self, profileID: pid, key: "dependencies-\(typeFilter)") {
-            deps = cached
+           let cached = await CacheStore.load([DependencyItem].self, profileID: pid, key: "dependencies-\(typeFilter)"),
+           generation == loadGeneration {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { deps = cached }
         }
         isLoading = true
-        defer { isLoading = false }
+        defer { if generation == loadGeneration { isLoading = false } }
         do {
             let result = try await api.listDependencies(type: typeFilter).dedupedByID
+            guard generation == loadGeneration else { return }
 
             if animated {
                 withAnimation(.nanoSpring) { deps = result }
@@ -157,7 +162,7 @@ struct DependenciesView: View {
                 t.disablesAnimations = true
                 withTransaction(t) { deps = result }
             }
-            if let pid = appState.currentProfileID { CacheStore.save(deps, profileID: pid, key: "dependencies-\(typeFilter)") }
+            if let pid = appState.currentProfileID { Task { await CacheStore.save(deps, profileID: pid, key: "dependencies-\(typeFilter)") } }
             errorText = nil
         } catch {
             if !error.isCancellation { errorText = error.localizedDescription }
@@ -168,7 +173,7 @@ struct DependenciesView: View {
         guard let api = appState.api else { return }
         let idSet = Set(ids)
         deps.removeAll { idSet.contains($0.id) }
-        if let pid = appState.currentProfileID { CacheStore.save(deps, profileID: pid, key: "dependencies-\(typeFilter)") }
+        if let pid = appState.currentProfileID { Task { await CacheStore.save(deps, profileID: pid, key: "dependencies-\(typeFilter)") } }
         do {
             if force { try await api.forceDeleteDependencies(ids) } else { try await api.deleteDependencies(ids) }
         } catch {

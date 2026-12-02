@@ -17,12 +17,18 @@
 		8D870A1A6F3662AA51A085D4 /* SockJSClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC90E49A47C9E7A8CCDB7ADE /* SockJSClient.swift */; };
 		17FB8B54824A4194C767024A /* TLSManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B43D6F1C0F2AD4086076C50E /* TLSManager.swift */; };
 		D4EA30E54CA06AD4F41F79F8 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384B0A56969A9C5E85B79FFC /* Theme.swift */; };
+		A0E02D604289539B7DBF2537 /* UIKitTextField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 016BEFB0B4FFE3A4A776F0FA /* UIKitTextField.swift */; };
+		7AC357B1CF6CC83B496F1B08 /* UIKitTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7192CC077E74318ECB6C1E42 /* UIKitTextView.swift */; };
 		ABFB095BBAF0A4D77A086821 /* NanoQLApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8207D6C83EDAF7155205751E /* NanoQLApp.swift */; };
 		802715E0BAD88C9AF8757C4E /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FA2CE8156748B20431B2C57 /* AboutView.swift */; };
 		BAAB027E22B6D1B1F31EA5FF /* AppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9018F95D093D14EC92C3615F /* AppsView.swift */; };
 		2C5C43507DDD6F23FD1870CF /* BackupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 792259A3599124C018896CD2 /* BackupView.swift */; };
 		D9A4E90A7E373612B97D1013 /* CodeEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F9D6BA733230FA6E576B9E8 /* CodeEditor.swift */; };
 		AA388B321E4A986D9D416992 /* ConfigsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AC713FF260B1C9CB423BE8F /* ConfigsView.swift */; };
+		418B1FFB1E9CF8433C38B593 /* CronItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC476FC62B28D0B904DBBD72 /* CronItems.swift */; };
+		E080283675BB9C975EAF6387 /* CronScriptPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B36D7D47714AE8C187FDCF4F /* CronScriptPicker.swift */; };
+		6300F40902CF90E91D80DF12 /* CronSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35220B859FC83B9DE5331EE9 /* CronSharing.swift */; };
+		718F47BF68834123A313211C /* CronViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 193DDDADE6E50253A5BE1E15 /* CronViews.swift */; };
 		7C4FA095CD2753FFAD9AD061 /* CronsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4DE6533DEDCD3576F47DF7F /* CronsView.swift */; };
 		7A33F522A9509015448184EB /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6855EF11E5498A0948B052FA /* DashboardView.swift */; };
 		9C3656FE6A481D0F09DE6F49 /* DependenciesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E099B0E335D1EC3BF3CB8BE1 /* DependenciesView.swift */; };
@@ -59,12 +65,18 @@
 		DC90E49A47C9E7A8CCDB7ADE /* SockJSClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SockJSClient.swift; sourceTree = "<group>"; };
 		B43D6F1C0F2AD4086076C50E /* TLSManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TLSManager.swift; sourceTree = "<group>"; };
 		384B0A56969A9C5E85B79FFC /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		016BEFB0B4FFE3A4A776F0FA /* UIKitTextField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitTextField.swift; sourceTree = "<group>"; };
+		7192CC077E74318ECB6C1E42 /* UIKitTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitTextView.swift; sourceTree = "<group>"; };
 		8207D6C83EDAF7155205751E /* NanoQLApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NanoQLApp.swift; sourceTree = "<group>"; };
 		4FA2CE8156748B20431B2C57 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		9018F95D093D14EC92C3615F /* AppsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppsView.swift; sourceTree = "<group>"; };
 		792259A3599124C018896CD2 /* BackupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupView.swift; sourceTree = "<group>"; };
 		8F9D6BA733230FA6E576B9E8 /* CodeEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeEditor.swift; sourceTree = "<group>"; };
 		9AC713FF260B1C9CB423BE8F /* ConfigsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigsView.swift; sourceTree = "<group>"; };
+		FC476FC62B28D0B904DBBD72 /* CronItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CronItems.swift; sourceTree = "<group>"; };
+		B36D7D47714AE8C187FDCF4F /* CronScriptPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CronScriptPicker.swift; sourceTree = "<group>"; };
+		35220B859FC83B9DE5331EE9 /* CronSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CronSharing.swift; sourceTree = "<group>"; };
+		193DDDADE6E50253A5BE1E15 /* CronViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CronViews.swift; sourceTree = "<group>"; };
 		C4DE6533DEDCD3576F47DF7F /* CronsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CronsView.swift; sourceTree = "<group>"; };
 		6855EF11E5498A0948B052FA /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 		E099B0E335D1EC3BF3CB8BE1 /* DependenciesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DependenciesView.swift; sourceTree = "<group>"; };
@@ -139,6 +151,8 @@
 				DC90E49A47C9E7A8CCDB7ADE /* SockJSClient.swift */,
 				B43D6F1C0F2AD4086076C50E /* TLSManager.swift */,
 				384B0A56969A9C5E85B79FFC /* Theme.swift */,
+				016BEFB0B4FFE3A4A776F0FA /* UIKitTextField.swift */,
+				7192CC077E74318ECB6C1E42 /* UIKitTextView.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -146,6 +160,7 @@
 		A2F7195C3267FCC291B2EDD7 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				6EBDDBBABE3A2FE3435DA8B8 /* Crons */,
 				4FA2CE8156748B20431B2C57 /* AboutView.swift */,
 				9018F95D093D14EC92C3615F /* AppsView.swift */,
 				792259A3599124C018896CD2 /* BackupView.swift */,
@@ -170,6 +185,17 @@
 				07B177AFE5ED7CBC94A0974E /* SubscriptionsView.swift */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		6EBDDBBABE3A2FE3435DA8B8 /* Crons */ = {
+			isa = PBXGroup;
+			children = (
+				FC476FC62B28D0B904DBBD72 /* CronItems.swift */,
+				B36D7D47714AE8C187FDCF4F /* CronScriptPicker.swift */,
+				35220B859FC83B9DE5331EE9 /* CronSharing.swift */,
+				193DDDADE6E50253A5BE1E15 /* CronViews.swift */,
+			);
+			path = Crons;
 			sourceTree = "<group>";
 		};
 		86024CAD1E83101D97359D73 /* Products */ = {
@@ -260,12 +286,18 @@
 				8D870A1A6F3662AA51A085D4 /* SockJSClient.swift in Sources */,
 				17FB8B54824A4194C767024A /* TLSManager.swift in Sources */,
 				D4EA30E54CA06AD4F41F79F8 /* Theme.swift in Sources */,
+				A0E02D604289539B7DBF2537 /* UIKitTextField.swift in Sources */,
+				7AC357B1CF6CC83B496F1B08 /* UIKitTextView.swift in Sources */,
 				ABFB095BBAF0A4D77A086821 /* NanoQLApp.swift in Sources */,
 				802715E0BAD88C9AF8757C4E /* AboutView.swift in Sources */,
 				BAAB027E22B6D1B1F31EA5FF /* AppsView.swift in Sources */,
 				2C5C43507DDD6F23FD1870CF /* BackupView.swift in Sources */,
 				D9A4E90A7E373612B97D1013 /* CodeEditor.swift in Sources */,
 				AA388B321E4A986D9D416992 /* ConfigsView.swift in Sources */,
+				418B1FFB1E9CF8433C38B593 /* CronItems.swift in Sources */,
+				E080283675BB9C975EAF6387 /* CronScriptPicker.swift in Sources */,
+				6300F40902CF90E91D80DF12 /* CronSharing.swift in Sources */,
+				718F47BF68834123A313211C /* CronViews.swift in Sources */,
 				7C4FA095CD2753FFAD9AD061 /* CronsView.swift in Sources */,
 				7A33F522A9509015448184EB /* DashboardView.swift in Sources */,
 				9C3656FE6A481D0F09DE6F49 /* DependenciesView.swift in Sources */,

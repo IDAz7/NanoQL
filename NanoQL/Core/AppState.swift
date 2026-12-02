@@ -13,6 +13,7 @@ final class AppState: ObservableObject {
     @Published var cronFilterStatuses: Set<Int>? = nil
     @Published var switchingProfileID: String? = nil
     @Published var switchError: String? = nil
+    @Published var dashboardReloadTrigger = 0
 
     private(set) var api: APIClient? = nil
 
@@ -111,12 +112,20 @@ final class AppState: ObservableObject {
         }
     }
 
-    func attemptLogin(twoFactorCode: String? = nil) async {
+    func forceRelogin(_ p: ServerProfile? = nil) async {
+        if let p, p.id != currentProfileID { await switchTo(p) }
+        await attemptLogin(force: true)
+        if isLoggedIn {
+            dashboardReloadTrigger += 1
+        }
+    }
+
+    func attemptLogin(twoFactorCode: String? = nil, force: Bool = false) async {
         guard let p = currentProfile else { return }
         if api == nil { api = APIClient(profile: p) }
         guard let api else { return }
 
-        if twoFactorCode == nil, api.hasValidToken {
+        if !force, twoFactorCode == nil, api.hasValidToken {
             isLoggedIn = true
             needsTwoFactor = false
             loginError = nil

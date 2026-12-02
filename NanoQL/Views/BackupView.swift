@@ -112,7 +112,7 @@ struct BackupView: View {
                 Section { Text(message).foregroundColor(.green) }
             }
             if let errorText {
-                Section { Text(errorText).foregroundColor(.red) }
+                Section { Text(errorText).foregroundColor(.red).font(.footnote) }
             }
         }
         .navigationTitle("备份与恢复")
@@ -131,10 +131,14 @@ struct BackupView: View {
         localBackups = LocalBackupStore.list()
     }
 
-    private func backupName() -> String {
+    private static let nameDateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "yyyyMMdd-HHmmss"
-        return "qinglong-backup-\(f.string(from: Date())).tgz"
+        return f
+    }()
+
+    private func backupName() -> String {
+        return "qinglong-backup-\(Self.nameDateFormatter.string(from: Date())).tgz"
     }
 
     private func webdavClient() -> WebDAVClient {

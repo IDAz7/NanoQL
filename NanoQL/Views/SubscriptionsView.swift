@@ -7,12 +7,10 @@ struct SubscriptionsView: View {
     @State private var isLoading = false
     @State private var showNew = false
     @State private var editing: SubscriptionItem? = nil
+    @State private var loadGeneration = 0
 
     var body: some View {
         VStack(spacing: 0) {
-            if let errorText {
-                Text(errorText).foregroundColor(.red).font(.subheadline).padding(.horizontal)
-            }
             List {
                 ForEach(subs) { sub in
                     NavigationLink {
@@ -72,9 +70,9 @@ struct SubscriptionsView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .animation(.nanoSpring, value: subs.map(\.id))
         }
         .groupedPage()
+        .errorToast(errorText)
         .navigationTitle("订阅管理")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -98,15 +96,24 @@ struct SubscriptionsView: View {
 
     private func load() async {
         guard let api = appState.api else { return }
+        loadGeneration += 1
+        let generation = loadGeneration
         if subs.isEmpty, let pid = appState.currentProfileID,
-           let cached = CacheStore.load([SubscriptionItem].self, profileID: pid, key: "subscriptions") {
-            subs = cached
+           let cached = await CacheStore.load([SubscriptionItem].self, profileID: pid, key: "subscriptions"),
+           generation == loadGeneration, subs.isEmpty {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { subs = cached }
         }
         isLoading = true
-        defer { isLoading = false }
+        defer { if generation == loadGeneration { isLoading = false } }
         do {
-            subs = try await api.listSubscriptions().dedupedByID
-            if let pid = appState.currentProfileID { CacheStore.save(subs, profileID: pid, key: "subscriptions") }
+            let result = try await api.listSubscriptions().dedupedByID
+            guard generation == loadGeneration else { return }
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { subs = result }
+            if let pid = appState.currentProfileID { Task { await CacheStore.save(subs, profileID: pid, key: "subscriptions") } }
             errorText = nil
         } catch {
             if !error.isCancellation { errorText = error.localizedDescription }
@@ -116,8 +123,8 @@ struct SubscriptionsView: View {
     private func deleteSubsLocally(_ ids: [Int]) async {
         guard let api = appState.api else { return }
         let idSet = Set(ids)
-        subs.removeAll { idSet.contains($0.id) }
-        if let pid = appState.currentProfileID { CacheStore.save(subs, profileID: pid, key: "subscriptions") }
+        withAnimation(.nanoSpring) { subs.removeAll { idSet.contains($0.id) } }
+        if let pid = appState.currentProfileID { Task { await CacheStore.save(subs, profileID: pid, key: "subscriptions") } }
         do {
             try await api.deleteSubscriptions(ids)
         } catch {
@@ -132,7 +139,7 @@ struct SubscriptionsView: View {
             try await op(api)
             let idSet = Set(ids)
             for i in subs.indices where idSet.contains(subs[i].id) { apply(&subs[i]) }
-            if let pid = appState.currentProfileID { CacheStore.save(subs, profileID: pid, key: "subscriptions") }
+            if let pid = appState.currentProfileID { Task { await CacheStore.save(subs, profileID: pid, key: "subscriptions") } }
         } catch {
             if !error.isCancellation { errorText = error.localizedDescription }
         }
@@ -188,7 +195,7 @@ struct SubscriptionDetailView: View {
                 }
             }
             if let errorText {
-                Section { Text(errorText).foregroundColor(.red) }
+                Section { Text(errorText).foregroundColor(.red).font(.footnote) }
             }
         }
         .navigationTitle(sub.name.isEmpty ? "订阅详情" : sub.name)
@@ -217,7 +224,9 @@ struct SubscriptionEditView: View {
     var onSaved: () async -> Void
 
     @State private var name = ""
+    @State private var nameFocused = false
     @State private var alias = ""
+    @State private var aliasFocused = false
     @State private var url = ""
     @State private var type = "public-repo"
     @State private var branch = ""
@@ -244,9 +253,8 @@ struct SubscriptionEditView: View {
         NavigationStack {
             Form {
                 Section("基本") {
-                    TextField("名称", text: $name)
-                    TextField("别名", text: $alias)
-                        .autocapitalization(.none).disableAutocorrection(true)
+                    UIKitTextField(text: $name, isFocused: $nameFocused, placeholder: "名称")
+                    UIKitTextField(text: $alias, isFocused: $aliasFocused, placeholder: "别名")
                     Picker("类型", selection: $type) {
                         Text("公开仓库").tag("public-repo")
                         Text("私有仓库").tag("private-repo")
@@ -317,7 +325,7 @@ struct SubscriptionEditView: View {
                     Toggle("自动删除任务", isOn: $autoDelCron)
                 }
                 if let errorText {
-                    Section { Text(errorText).foregroundColor(.red) }
+                    Section { Text(errorText).foregroundColor(.red).font(.footnote) }
                 }
             }
             .navigationTitle(sub == nil ? "新建订阅" : "编辑订阅")

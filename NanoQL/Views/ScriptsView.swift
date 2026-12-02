@@ -8,14 +8,26 @@ struct ScriptsView: View {
     @State private var search = ""
     @State private var showNew = false
     @State private var newFilename = ""
+    @State private var newFilenameFocused = false
     @State private var newPath = ""
     @State private var showUpload = false
+    @State private var showBatchUpload = false
+    @State private var showUploadForm = false
+    @State private var uploadURL: URL? = nil
+    @State private var uploadFilename = ""
+    @State private var uploadFilenameFocused = false
+    @State private var uploadPath = ""
+    @State private var pickedURL: URL? = nil
+    @State private var showAddCron = false
+    @State private var lastImportedPath = ""
     @State private var showNewFolder = false
     @State private var newFolderName = ""
+    @State private var newFolderNameFocused = false
     @State private var newFolderPath = ""
     @State private var showFromURL = false
     @State private var urlString = ""
     @State private var urlFilename = ""
+    @State private var urlFilenameFocused = false
     @State private var urlPath = ""
     @State private var showDirPicker = false
     @State private var dirPickAction: ((String) -> Void)? = nil
@@ -36,19 +48,7 @@ struct ScriptsView: View {
             .listStyle(.plain)
             .refreshable { await load() }
             .scrollDismissesKeyboard(.interactively)
-
-            .overlay(alignment: .top) {
-                if let errorText {
-                    Text(errorText)
-                        .font(.footnote)
-                        .foregroundColor(.red)
-                        .lineLimit(1)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .padding(.top, 8)
-                }
-            }
+            .errorToast(errorText)
             }
             .navigationTitle("脚本管理")
             .toolbar {
@@ -56,21 +56,60 @@ struct ScriptsView: View {
                     Menu {
                         Button { showNew = true } label: { Label("添加空白文件", systemImage: "doc.badge.plus") }
                         Button { showUpload = true } label: { Label("上传文件", systemImage: "square.and.arrow.up") }
+                        Button { showBatchUpload = true } label: { Label("批量上传文件", systemImage: "square.and.arrow.up.on.square") }
                         Button { showNewFolder = true } label: { Label("添加文件夹", systemImage: "folder.badge.plus") }
                         Button { showFromURL = true } label: { Label("从链接获取文件", systemImage: "link") }
                     } label: { Image(systemName: "plus") }
                 }
             }
             .sheet(isPresented: $showUpload) {
-                DocumentPicker(onPick: { urls in
+                DocumentPicker(allowsMultipleSelection: false, onPick: { urls in
+                    pickedURL = urls.first
                     showUpload = false
+                }, onCancel: {
+                    showUpload = false
+                })
+            }
+            .onChange(of: showUpload) { showing in
+                // DocumentPicker 关闭后（showing=false）再设文件名 + 弹表单，避免 @State 被 dismiss 过渡吞掉
+                if !showing, let url = pickedURL {
+                    uploadURL = url
+                    uploadFilename = url.lastPathComponent
+                    uploadPath = ""
+                    pickedURL = nil
+                    showUploadForm = true
+                }
+            }
+            .sheet(isPresented: $showBatchUpload) {
+                DocumentPicker(onPick: { urls in
+                    showBatchUpload = false
                     dirPickAction = { path in
                         Task { await batchImport(urls, path: path) }
                     }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showDirPicker = true }
                 }, onCancel: {
-                    showUpload = false
+                    showBatchUpload = false
                 })
+            }
+            .sheet(isPresented: $showUploadForm) {
+                NavigationStack {
+                    Form {
+                        Section("上传文件") {
+                            UIKitTextField(text: $uploadFilename, isFocused: $uploadFilenameFocused, placeholder: "文件名")
+                            DirectoryPickerMenu(path: $uploadPath)
+                        }
+                    }
+                    .navigationTitle("上传文件")
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarLeading) { Button("取消") { showUploadForm = false } }
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("上传") {
+                                showUploadForm = false
+                                Task { await importUpload() }
+                            }
+                        }
+                    }
+                }
             }
             .sheet(isPresented: $showDirPicker) {
                 DirectoryPickerView { path in
@@ -80,17 +119,26 @@ struct ScriptsView: View {
                 }
             }
             .alert("导入结果", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
+                if !lastImportedPath.isEmpty {
+                    Button("添加到定时任务") {
+                        importMessage = nil
+                        // 等 alert 收起后再弹 sheet，否则 sheet 不出来
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showAddCron = true }
+                    }
+                }
                 Button("好") { importMessage = nil }
             } message: {
                 Text(importMessage ?? "")
+            }
+            .sheet(isPresented: $showAddCron) {
+                CronEditView(initialCommand: "task \(lastImportedPath)") {}
             }
             .task { await load() }
             .sheet(isPresented: $showNew) {
                 NavigationStack {
                     Form {
                         Section("新脚本") {
-                            TextField("文件名，如 test.js", text: $newFilename)
-                                .autocapitalization(.none).disableAutocorrection(true)
+                            UIKitTextField(text: $newFilename, isFocused: $newFilenameFocused, placeholder: "文件名，如 test.js")
                             DirectoryPickerMenu(path: $newPath)
                         }
                     }
@@ -107,8 +155,7 @@ struct ScriptsView: View {
                 NavigationStack {
                     Form {
                         Section("新文件夹") {
-                            TextField("文件夹名", text: $newFolderName)
-                                .autocapitalization(.none).disableAutocorrection(true)
+                            UIKitTextField(text: $newFolderName, isFocused: $newFolderNameFocused, placeholder: "文件夹名")
                             DirectoryPickerMenu(path: $newFolderPath)
                         }
                     }
@@ -131,8 +178,7 @@ struct ScriptsView: View {
                         Section("从链接获取") {
                             TextField("文件链接 URL", text: $urlString)
                                 .autocapitalization(.none).disableAutocorrection(true)
-                            TextField("文件名（留空取链接末尾）", text: $urlFilename)
-                                .autocapitalization(.none).disableAutocorrection(true)
+                            UIKitTextField(text: $urlFilename, isFocused: $urlFilenameFocused, placeholder: "文件名（留空取链接末尾）")
                             DirectoryPickerMenu(path: $urlPath)
                         }
                     }
@@ -192,6 +238,7 @@ struct ScriptsView: View {
     }
 
     private func batchImport(_ urls: [URL], path: String = "") async {
+        lastImportedPath = ""
         guard let api = appState.api else {
             importMessage = "未登录，无法导入"
             return
@@ -204,17 +251,49 @@ struct ScriptsView: View {
             do {
                 let data = try Data(contentsOf: url)
                 guard let text = String(data: data, encoding: .utf8) else {
-                    failed.append(url.lastPathComponent)
+                    failed.append("\(url.lastPathComponent)（非文本）")
                     continue
                 }
                 try await api.saveScript(ScriptSavePayload(filename: url.lastPathComponent, content: text, path: path))
                 ok += 1
             } catch {
-                failed.append(url.lastPathComponent)
+                failed.append("\(url.lastPathComponent)（\(error.localizedDescription)）")
             }
         }
         importMessage = failed.isEmpty ? "成功导入 \(ok) 个脚本" : "成功 \(ok) 个，失败：\(failed.joined(separator: ", "))"
         await load()
+    }
+
+    private func importUpload() async {
+        guard let api = appState.api else {
+            importMessage = "未登录，无法上传"
+            return
+        }
+        guard let url = uploadURL else {
+            importMessage = "未选择文件"
+            return
+        }
+        guard !uploadFilename.trimmingCharacters(in: .whitespaces).isEmpty else {
+            importMessage = "文件名不能为空"
+            return
+        }
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
+            guard let text = String(data: data, encoding: .utf8) else {
+                importMessage = "文件不是 UTF-8 文本，无法导入"
+                return
+            }
+            let name = uploadFilename.trimmingCharacters(in: .whitespaces)
+            try await api.saveScript(ScriptSavePayload(filename: name, content: text, path: uploadPath))
+            lastImportedPath = uploadPath.isEmpty ? name : "\(uploadPath)/\(name)"
+            importMessage = "已上传 \(lastImportedPath)"
+            uploadURL = nil
+            await load()
+        } catch {
+            importMessage = "上传失败：\(error.localizedDescription)"
+        }
     }
 
     private func createFolder(name: String, path: String) async {
@@ -224,6 +303,7 @@ struct ScriptsView: View {
         }
         do {
             try await api.createDirectory(name, path: path)
+            lastImportedPath = ""
             importMessage = "已创建文件夹 \(name)"
             newFolderName = ""
             await load()
@@ -255,6 +335,7 @@ struct ScriptsView: View {
             }
             let name = filename.isEmpty ? (url.lastPathComponent.isEmpty ? "script.txt" : url.lastPathComponent) : filename
             try await api.saveScript(ScriptSavePayload(filename: name, content: text, path: path))
+            lastImportedPath = path.isEmpty ? name : "\(path)/\(name)"
             importMessage = "已从链接导入 \(name)"
             urlString = ""
             urlFilename = ""
@@ -695,11 +776,16 @@ struct ScriptHistoryView: View {
         }
     }
 
-    private func formatHistoryDate(_ iso: String?) -> String {
-        guard let iso else { return "-" }
+    private static let fracISOFormatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let d = f.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
+        return f
+    }()
+    private static let plainISOFormatter = ISO8601DateFormatter()
+
+    private func formatHistoryDate(_ iso: String?) -> String {
+        guard let iso else { return "-" }
+        let d = Self.fracISOFormatter.date(from: iso) ?? Self.plainISOFormatter.date(from: iso)
         guard let d else { return iso }
         return d.formatted(date: .abbreviated, time: .shortened)
     }

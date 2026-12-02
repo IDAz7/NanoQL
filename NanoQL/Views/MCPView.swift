@@ -5,6 +5,7 @@ struct MCPView: View {
     @ObservedObject private var server = MCPServer.shared
     @State private var showAddAgent = false
     @State private var newAgentName = ""
+    @State private var newAgentNameFocused = false
     @State private var newAgentReadOnly = true
     @State private var portText = "8765"
     @State private var createdToken: String? = nil
@@ -38,9 +39,6 @@ struct MCPView: View {
                 }
                 Text("Agent 通过 POST /mcp 调用（JSON-RPC 2.0），需在请求头带 Authorization: Bearer <令牌>。令牌仅存 SHA-256 哈希、创建时只显示一次；写入操作需两步确认。iOS 上服务仅在 App 前台存活，请勿暴露到公网。")
                     .font(.caption).foregroundColor(.secondary)
-                if let err = server.lastError {
-                    Text(err).foregroundColor(.red).font(.caption)
-                }
             }
 
             Section("Agent 授权") {
@@ -102,6 +100,7 @@ struct MCPView: View {
                 }
             }
         }
+        .errorToast(server.lastError)
         .navigationTitle("MCP 服务")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -112,7 +111,7 @@ struct MCPView: View {
             NavigationStack {
                 Form {
                     Section("新 Agent") {
-                        TextField("名称", text: $newAgentName)
+                        UIKitTextField(text: $newAgentName, isFocused: $newAgentNameFocused, placeholder: "名称")
                         Toggle("只读权限", isOn: $newAgentReadOnly)
                     }
                 }

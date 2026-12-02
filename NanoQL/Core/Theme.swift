@@ -78,10 +78,25 @@ struct CardRowModifier: ViewModifier {
     }
 }
 
+struct ErrorToast: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundColor(.red)
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.ultraThinMaterial, in: Capsule())
+            .padding(.top, 8)
+    }
+}
+
 struct SearchHeader: View {
     @Binding var text: String
     var prompt: String
-    @FocusState private var focused: Bool
+    @State private var focused = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -89,31 +104,29 @@ struct SearchHeader: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundColor(.secondary)
                     .font(.system(size: 14))
-                TextField(prompt, text: $text)
-                    .focused($focused)
-                    .autocapitalization(.none)
-                    .disableAutocorrection(true)
-                if !text.isEmpty {
-                    Button { text = "" } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(.secondary)
-                    }
-                    .buttonStyle(.plain)
+                UIKitTextField(text: $text, isFocused: $focused, placeholder: prompt)
+                    .frame(height: 28)
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(.secondary)
                 }
+                .opacity(text.isEmpty ? 0 : 1)
+                .allowsHitTesting(!text.isEmpty)
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.vertical, 5)
             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            if focused {
-                Button("取消") {
-                    text = ""
-                    focused = false
-                }
+            Button("取消") {
+                text = ""
+                focused = false
             }
+            .opacity(focused ? 1 : 0)
+            .allowsHitTesting(focused)
+            .frame(width: focused ? nil : 0)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .animation(.nanoSpring, value: focused)
+        .padding(.vertical, 6)
     }
 }
 
@@ -147,6 +160,12 @@ extension View {
 
     func cardRow(disabled: Bool = false) -> some View {
         self.modifier(CardRowModifier(disabled: disabled))
+    }
+
+    func errorToast(_ text: String?) -> some View {
+        overlay(alignment: .top) {
+            if let text { ErrorToast(text: text) }
+        }
     }
 
     func glassCapsule(selected: Bool) -> some View {
@@ -219,29 +238,32 @@ extension View {
 
 struct NanoAdaptiveBarGlassModifier: ViewModifier {
     func body(content: Content) -> some View {
-        content
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(
-                Capsule()
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-            )
-            .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: Capsule())
+        } else {
+            content
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                )
+                .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
+        }
     }
 }
 
 struct NanoAdaptivePillModifier: ViewModifier {
-    @EnvironmentObject var theme: ThemeSettings
     let isSelected: Bool
     let id: String
     let namespace: Namespace.ID
 
     func body(content: Content) -> some View {
-        // 选中态用实心强调色胶囊，matchedGeometryEffect 用传入 id 配对（避免串位）
         content
             .background {
                 if isSelected {
                     Capsule()
-                        .fill(theme.accent)
+                        .fill(.white.opacity(0.65))
+                        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
                         .matchedGeometryEffect(id: id, in: namespace)
                 }
             }
@@ -268,12 +290,16 @@ func formatBytes(_ bytes: Double?) -> String {
     return String(format: "%.1f %@", v, units[i])
 }
 
+private let dateTimeFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "MM-dd HH:mm"
+    return f
+}()
+
 func formatDateTime(_ ts: Double?) -> String {
     guard let ts, ts > 0 else { return "-" }
     let d = Date(timeIntervalSince1970: ts > 1e12 ? ts / 1000 : ts)
-    let f = DateFormatter()
-    f.dateFormat = "MM-dd HH:mm"
-    return f.string(from: d)
+    return dateTimeFormatter.string(from: d)
 }
 
 func formatDuration(_ seconds: Double?) -> String {

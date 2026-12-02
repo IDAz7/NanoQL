@@ -109,11 +109,20 @@ struct ServerSetupView: View {
                 }
                 ForEach(appState.profiles) { p in
                     HStack {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(p.displayName).font(.headline)
                             Text(p.baseURL).font(.caption).foregroundColor(.secondary)
-                            Text(p.authMode == .password ? "账号密码" : "OpenAPI 密钥")
-                                .font(.caption2).foregroundColor(.secondary)
+                            Button("重新登录") {
+                                Task {
+                                    await appState.forceRelogin(p)
+                                    dismiss()
+                                }
+                            }
+                            .font(.footnote)
+                            .foregroundColor(.accentColor)
+                            .padding(.top, 2)
+                            // List 行内 Button 默认整行可点，borderless 限制为只有文字可点
+                            .buttonStyle(.borderless)
                         }
                         Spacer()
                         if p.id == appState.currentProfileID {
@@ -168,6 +177,7 @@ struct ProfileEditorView: View {
     var onDone: (Bool) -> Void
 
     @State private var profile: ServerProfile
+    @State private var nameFocused = false
     @State private var password = ""
     @State private var clientSecret = ""
     @State private var certPassword = ""
@@ -187,7 +197,7 @@ struct ProfileEditorView: View {
         NavigationStack {
             Form {
                 Section("服务器") {
-                    TextField("名称（可选）", text: $profile.name)
+                    UIKitTextField(text: $profile.name, isFocused: $nameFocused, placeholder: "名称（可选）")
                     TextField("地址，如 https://ql.example.com:5700", text: $profile.baseURL)
                         .keyboardType(.URL)
                         .autocapitalization(.none)
@@ -233,7 +243,7 @@ struct ProfileEditorView: View {
                     }
                 }
                 if let errorText {
-                    Section { Text(errorText).foregroundColor(.red) }
+                    Section { Text(errorText).foregroundColor(.red).font(.footnote) }
                 }
             }
             .navigationTitle(isNew ? "添加服务器" : "编辑服务器")

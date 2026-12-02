@@ -10,9 +10,6 @@ struct AppsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let errorText {
-                Text(errorText).foregroundColor(.red).font(.subheadline).padding(.horizontal)
-            }
             List {
                 ForEach(apps) { app in
                     NavigationLink {
@@ -38,9 +35,9 @@ struct AppsView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .animation(.nanoSpring, value: apps.map(\.id))
         }
         .groupedPage()
+        .errorToast(errorText)
         .navigationTitle("应用管理")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -67,7 +64,10 @@ struct AppsView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            apps = try await api.listApps().dedupedByID
+            let result = try await api.listApps().dedupedByID
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { apps = result }
             errorText = nil
         } catch {
             if !error.isCancellation { errorText = error.localizedDescription }
@@ -77,7 +77,7 @@ struct AppsView: View {
     private func deleteAppsLocally(_ ids: [Int]) async {
         guard let api = appState.api else { return }
         let idSet = Set(ids)
-        apps.removeAll { idSet.contains($0.id) }
+        withAnimation(.nanoSpring) { apps.removeAll { idSet.contains($0.id) } }
         do {
             try await api.deleteApps(ids)
         } catch {
@@ -148,7 +148,7 @@ struct AppDetailView: View {
                 }
             }
             if let errorText {
-                Section { Text(errorText).foregroundColor(.red) }
+                Section { Text(errorText).foregroundColor(.red).font(.footnote) }
             }
         }
         .navigationTitle(current.name)
@@ -162,6 +162,7 @@ struct AppEditView: View {
     var onSaved: () async -> Void
 
     @State private var name = ""
+    @State private var nameFocused = false
     @State private var selectedScopes = Set<String>()
     @State private var errorText: String? = nil
     @State private var isSaving = false
@@ -171,7 +172,7 @@ struct AppEditView: View {
         NavigationStack {
             Form {
                 Section("应用名称") {
-                    TextField("名称", text: $name)
+                    UIKitTextField(text: $name, isFocused: $nameFocused, placeholder: "名称")
                 }
                 Section("权限范围") {
                     ForEach(allScopes, id: \.key) { scope in
@@ -190,7 +191,7 @@ struct AppEditView: View {
                     }
                 }
                 if let errorText {
-                    Section { Text(errorText).foregroundColor(.red) }
+                    Section { Text(errorText).foregroundColor(.red).font(.footnote) }
                 }
             }
             .navigationTitle(app == nil ? "新建应用" : "编辑应用")

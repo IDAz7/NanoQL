@@ -69,19 +69,7 @@ struct EnvsView: View {
                 .scrollDismissesKeyboard(.interactively)
                 .environment(\.editMode, $editMode)
                 .animation(.nanoSpring, value: editMode)
-
-                .overlay(alignment: .top) {
-                    if let errorText {
-                        Text(errorText)
-                            .font(.footnote)
-                            .foregroundColor(.red)
-                            .lineLimit(1)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .padding(.top, 8)
-                    }
-                }
+                .errorToast(errorText)
             }
             .groupedPage()
             .navigationTitle(editMode == .active ? "已选 \(selection.count) 项" : "环境变量")
@@ -192,8 +180,11 @@ struct EnvsView: View {
         loadGeneration += 1
         let generation = loadGeneration
         if envs.isEmpty, let pid = appState.currentProfileID,
-           let cached = CacheStore.load([EnvItem].self, profileID: pid, key: "envs") {
-            envs = cached
+           let cached = await CacheStore.load([EnvItem].self, profileID: pid, key: "envs"),
+           generation == loadGeneration, envs.isEmpty {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { envs = cached }
         }
         isLoading = true
         defer { if generation == loadGeneration { isLoading = false } }
@@ -225,7 +216,7 @@ struct EnvsView: View {
             t.disablesAnimations = true
             withTransaction(t) { scrollID = filtered.first?.id }
         }
-        if let pid = appState.currentProfileID { CacheStore.save(envs, profileID: pid, key: "envs") }
+        if let pid = appState.currentProfileID { Task { await CacheStore.save(envs, profileID: pid, key: "envs") } }
         errorText = nil
     }
 
@@ -234,7 +225,7 @@ struct EnvsView: View {
         let idSet = Set(ids)
         envs.removeAll { idSet.contains($0.id) }
         selection.subtract(idSet)
-        if let pid = appState.currentProfileID { CacheStore.save(envs, profileID: pid, key: "envs") }
+        if let pid = appState.currentProfileID { Task { await CacheStore.save(envs, profileID: pid, key: "envs") } }
         do {
             try await api.deleteEnvs(ids)
         } catch {
@@ -249,7 +240,7 @@ struct EnvsView: View {
             try await op(api)
             let idSet = Set(ids)
             for i in envs.indices where idSet.contains(envs[i].id) { apply(&envs[i]) }
-            if let pid = appState.currentProfileID { CacheStore.save(envs, profileID: pid, key: "envs") }
+            if let pid = appState.currentProfileID { Task { await CacheStore.save(envs, profileID: pid, key: "envs") } }
         } catch {
             if !error.isCancellation { errorText = error.localizedDescription }
         }
@@ -304,6 +295,7 @@ struct EnvEditView: View {
     @State private var name = ""
     @State private var value = ""
     @State private var remarks = ""
+    @State private var remarksFocused = false
     @State private var errorText: String? = nil
     @State private var isSaving = false
     @State private var showExpandEditor = false
@@ -332,11 +324,11 @@ struct EnvEditView: View {
                     }
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.2), lineWidth: 0.6))
                     .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
-                    TextField("备注", text: $remarks)
+                    UIKitTextField(text: $remarks, isFocused: $remarksFocused, placeholder: "备注")
                         .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
                 }
                 if let errorText {
-                    Section { Text(errorText).foregroundColor(.red) }
+                    Section { Text(errorText).foregroundColor(.red).font(.footnote) }
                 }
             }
             .navigationTitle(env == nil ? "新建变量" : "编辑变量")

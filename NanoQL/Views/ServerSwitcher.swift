@@ -13,7 +13,7 @@ struct ServerSwitcher: View {
                     .foregroundColor(.accentColor)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(currentProfile?.displayName ?? "未选择服务器")
-                        .font(.subheadline.weight(.medium))
+                        .font(.headline)
                         .lineLimit(1)
                     Text(currentProfile?.baseURL ?? "")
                         .font(.caption)
@@ -21,13 +21,12 @@ struct ServerSwitcher: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                statusIndicator
                 Image(systemName: "chevron.right")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.vertical, 14)
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -38,25 +37,5 @@ struct ServerSwitcher: View {
 
     private var currentProfile: ServerProfile? {
         appState.currentProfile
-    }
-
-    @ViewBuilder
-    private var statusIndicator: some View {
-        if appState.switchingProfileID != nil {
-            ProgressView().controlSize(.small)
-        } else {
-            Circle()
-                .fill(statusColor)
-                .frame(width: 8, height: 8)
-        }
-    }
-
-    private var statusColor: Color {
-        switch currentProfile?.status {
-        case .online: return .green
-        case .error: return .red
-        case .offline: return .gray
-        case .unknown, .none: return .gray
-        }
     }
 }

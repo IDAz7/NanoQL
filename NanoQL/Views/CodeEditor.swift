@@ -48,6 +48,20 @@ struct CodeEditor: UIViewRepresentable {
         weak var textView: UITextView?
         var lastFindToken = 0
         private var highlightWork: DispatchWorkItem?
+        /// 超过此 UTF-16 长度的脚本跳过实时高亮（全文正则太慢），只显示纯文本。
+        private static let maxHighlightLength = 30_000
+
+        private static func regex(_ pattern: String, _ options: NSRegularExpression.Options = []) -> NSRegularExpression? {
+            try? NSRegularExpression(pattern: pattern, options: options)
+        }
+        private static let stringRE = regex(#""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"#)
+        private static let numberRE = regex(#"\b\d+(?:\.\d+)?\b"#)
+        private static let pyKeywordsRE = regex(#"\b(def|class|return|if|elif|else|for|while|import|from|as|with|try|except|finally|raise|lambda|pass|break|continue|and|or|not|in|is|None|True|False|print|async|await|yield|global|nonlocal|del|assert)\b"#)
+        private static let shKeywordsRE = regex(#"\b(if|then|else|elif|fi|for|while|do|done|case|esac|function|return|echo|export|local|source|set|unset|exit|in)\b"#)
+        private static let jsKeywordsRE = regex(#"\b(const|let|var|function|return|if|else|for|while|class|extends|new|await|async|import|from|export|default|try|catch|finally|throw|switch|case|break|continue|typeof|instanceof|of|in|this|null|undefined|true|false)\b"#)
+        private static let lineCommentRE = regex(##"//.*$"##, [.anchorsMatchLines])
+        private static let hashCommentRE = regex(##"#.*$"##, [.anchorsMatchLines])
+        private static let blockCommentRE = regex(#"/\*[\s\S]*?\*/"#)
 
         init(_ parent: CodeEditor) { self.parent = parent }
 
@@ -74,33 +88,32 @@ struct CodeEditor: UIViewRepresentable {
             let ns = text as NSString
             let full = NSRange(location: 0, length: ns.length)
 
-            func paint(_ pattern: String, _ color: UIColor, options: NSRegularExpression.Options = []) {
-                guard let re = try? NSRegularExpression(pattern: pattern, options: options) else { return }
-                re.enumerateMatches(in: text, range: full) { m, _, _ in
+            func paint(_ re: NSRegularExpression?, _ color: UIColor) {
+                re?.enumerateMatches(in: text, range: full) { m, _, _ in
                     if let r = m?.range { attr.addAttribute(.foregroundColor, value: color, range: r) }
                 }
             }
 
-            paint(#""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"#, .systemOrange)
-
-            paint(#"\b\d+(?:\.\d+)?\b"#, .systemPurple)
-
-            let keywords: String
-            switch parent.language {
-            case "py":
-                keywords = #"\b(def|class|return|if|elif|else|for|while|import|from|as|with|try|except|finally|raise|lambda|pass|break|continue|and|or|not|in|is|None|True|False|print|async|await|yield|global|nonlocal|del|assert)\b"#
-            case "sh":
-                keywords = #"\b(if|then|else|elif|fi|for|while|do|done|case|esac|function|return|echo|export|local|source|set|unset|exit|in)\b"#
-            default:
-                keywords = #"\b(const|let|var|function|return|if|else|for|while|class|extends|new|await|async|import|from|export|default|try|catch|finally|throw|switch|case|break|continue|typeof|instanceof|of|in|this|null|undefined|true|false)\b"#
+            guard ns.length <= Self.maxHighlightLength else {
+                tv.attributedText = attr
+                return
             }
-            paint(keywords, .systemBlue)
+
+            paint(Self.stringRE, .systemOrange)
+
+            paint(Self.numberRE, .systemPurple)
+
+            switch parent.language {
+            case "py": paint(Self.pyKeywordsRE, .systemBlue)
+            case "sh": paint(Self.shKeywordsRE, .systemBlue)
+            default: paint(Self.jsKeywordsRE, .systemBlue)
+            }
 
             if parent.language == "py" || parent.language == "sh" {
-                paint(#"#.*$"#, .systemGray, options: [.anchorsMatchLines])
+                paint(Self.hashCommentRE, .systemGray)
             } else {
-                paint(#"//.*$"#, .systemGray, options: [.anchorsMatchLines])
-                paint(#"/\*[\s\S]*?\*/"#, .systemGray)
+                paint(Self.lineCommentRE, .systemGray)
+                paint(Self.blockCommentRE, .systemGray)
             }
             tv.attributedText = attr
         }
