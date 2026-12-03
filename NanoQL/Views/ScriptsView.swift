@@ -362,6 +362,16 @@ struct ScriptsView: View {
         guard let api = appState.api else { return }
         isLoading = true
         defer { isLoading = false }
+        if roots.isEmpty, let pid = appState.currentProfileID {
+            let pidCopy = pid
+            Task.detached {
+                if let cached = await CacheStore.load([ScriptNode].self, profileID: pidCopy, key: "scripts") {
+                    await MainActor.run {
+                        if roots.isEmpty { roots = cached }
+                    }
+                }
+            }
+        }
         do {
             async let scripts = api.listScripts()
             async let crons = api.listCrons()
@@ -370,6 +380,9 @@ struct ScriptsView: View {
             if result != roots { roots = result }
             usedPaths = extractUsedPaths(cronList)
             errorText = nil
+            if let pid = appState.currentProfileID {
+                Task { await CacheStore.save(result, profileID: pid, key: "scripts") }
+            }
         } catch {
             if !error.isCancellation { errorText = error.localizedDescription }
         }

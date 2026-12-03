@@ -23,6 +23,7 @@ struct CronsView: View {
     @State private var isLoading = false
     @State private var cronViews: [CronView] = []
     @State private var activeViewID: Int? = nil
+    @State private var cronsViewID: Int? = nil
     @State private var viewsAvailable = false
     @State private var adhocStatuses: Set<Int> = []
     @State private var adhocLabels: Set<String> = []
@@ -609,16 +610,18 @@ struct CronsView: View {
         loadGeneration += 1
         let gen = loadGeneration
         loadManualOrder()
-        if (crons.isEmpty || cronViews.isEmpty), let pid = appState.currentProfileID {
+        if let pid = appState.currentProfileID, (crons.isEmpty || cronsViewID != activeViewID || cronViews.isEmpty) {
             let pidCopy = pid
-            let needCrons = crons.isEmpty
+            let needCrons = crons.isEmpty || cronsViewID != activeViewID
             let needViews = cronViews.isEmpty
+            let vid = activeViewID
+            let cronsKey = vid.map { "crons_\($0)" } ?? "crons"
             Task.detached {
-                let cachedCrons = needCrons ? await CacheStore.load([CronItem].self, profileID: pidCopy, key: "crons") : nil
+                let cachedCrons = needCrons ? await CacheStore.load([CronItem].self, profileID: pidCopy, key: cronsKey) : nil
                 let cachedViews = needViews ? await CacheStore.load([CronView].self, profileID: pidCopy, key: "cronViews") : nil
                 await MainActor.run {
                     guard gen == loadGeneration else { return }
-                    if needCrons, crons.isEmpty, let c = cachedCrons { crons = c }
+                    if needCrons, let c = cachedCrons, !c.isEmpty { crons = c; cronsViewID = vid }
                     if needViews, cronViews.isEmpty, let v = cachedViews, !v.isEmpty {
                         cronViews = v
                         viewsAvailable = true
@@ -682,8 +685,10 @@ struct CronsView: View {
             t.disablesAnimations = true
             withTransaction(t) { scrollID = filtered.first?.id }
         }
-        if let pid = appState.currentProfileID, query == nil, search.isEmpty {
-            Task { await CacheStore.save(crons, profileID: pid, key: "crons") }
+        cronsViewID = activeViewID
+        if let pid = appState.currentProfileID, search.isEmpty {
+            let vid = activeViewID
+            Task { await CacheStore.save(crons, profileID: pid, key: vid.map { "crons_\($0)" } ?? "crons") }
         }
         errorText = nil
     }

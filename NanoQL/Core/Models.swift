@@ -596,7 +596,7 @@ struct SubscriptionPayload: Encodable {
     }
 }
 
-struct ScriptNode: Decodable, Identifiable, Hashable {
+struct ScriptNode: Codable, Identifiable, Hashable {
     var title: String = ""
     var key: String = ""
     var type: String = "file"
