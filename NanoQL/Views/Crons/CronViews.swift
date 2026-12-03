@@ -72,7 +72,7 @@ struct CronTelegramTopBar: View {
                 ))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CapsulePressStyle())
     }
 
     private func select(_ view: CronView) {

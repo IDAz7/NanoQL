@@ -231,6 +231,15 @@ struct NanoAdaptivePillModifier: ViewModifier {
     }
 }
 
+struct CapsulePressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
 struct TopAnchoredScrollPositionModifier: ViewModifier {
     @Binding var scrollID: Int?
     func body(content: Content) -> some View {
