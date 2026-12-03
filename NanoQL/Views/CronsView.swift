@@ -669,7 +669,7 @@ struct CronsView: View {
 
         if result != crons {
             if animated {
-                withAnimation(.nanoSpring) { crons = result }
+                withAnimation(.easeOut(duration: 0.18)) { crons = result }
             } else {
                 var t = Transaction()
                 t.disablesAnimations = true

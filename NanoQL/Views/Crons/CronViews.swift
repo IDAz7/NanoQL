@@ -1,13 +1,5 @@
 import SwiftUI
 
-private struct CronCapsuleFramesKey: PreferenceKey {
-    static var defaultValue: [Int: CGRect] = [:]
-
-    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
-    }
-}
-
 struct CronTelegramTopBar: View {
     let views: [CronView]
     @Binding var selectedViewID: Int?
@@ -18,13 +10,6 @@ struct CronTelegramTopBar: View {
     var onManageViews: () -> Void
 
     @Namespace private var capsuleNamespace
-    @State private var capsuleFrames: [Int: CGRect] = [:]
-    private struct DragState {
-        var center: CGFloat
-        var fingerOffset: CGFloat
-        var startIndex: Int
-    }
-    @State private var dragState: DragState? = nil
 
     private var enabledViews: [CronView] {
         views.filter(\.isEnabled).sorted { $0.position > $1.position }
@@ -38,54 +23,6 @@ struct CronTelegramTopBar: View {
             .frame(maxWidth: .infinity)
             .frame(height: 43)
             .modifier(NanoAdaptiveBarGlassModifier())
-            .coordinateSpace(name: "cronCapsuleBar")
-            .onPreferenceChange(CronCapsuleFramesKey.self) { capsuleFrames = $0 }
-            .overlayPreferenceValue(CronCapsuleFramesKey.self) { frames in
-                GeometryReader { _ in
-                    if let dragState,
-                       let frame = highlightFrame(center: dragState.center, frames: frames) {
-                        glassHighlight
-                            .frame(width: frame.width, height: frame.height)
-                            .position(x: frame.midX, y: frame.midY)
-                            .allowsHitTesting(false)
-                    }
-                }
-            }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 6, coordinateSpace: .named("cronCapsuleBar"))
-                    .onChanged { drag in
-                        guard abs(drag.translation.width) > abs(drag.translation.height),
-                              let selectedIndex = enabledViews.firstIndex(where: { $0.id == selectedViewID }),
-                              let frame = capsuleFrames[enabledViews[selectedIndex].id] else { return }
-                        if dragState == nil {
-                            guard frame.contains(drag.startLocation) else { return }
-                            dragState = DragState(
-                                center: frame.midX,
-                                fingerOffset: frame.midX - drag.startLocation.x,
-                                startIndex: selectedIndex
-                            )
-                        }
-                        guard var state = dragState else { return }
-                        state.center = drag.location.x + state.fingerOffset
-                        dragState = state
-                    }
-                    .onEnded { drag in
-                        defer { dragState = nil }
-                        guard let dragState, enabledViews.indices.contains(dragState.startIndex) else { return }
-
-                        let flick = drag.predictedEndTranslation.width - drag.translation.width
-                        let targetIndex: Int
-                        if abs(flick) > 90 {
-                            targetIndex = min(max(dragState.startIndex + (flick > 0 ? 1 : -1), 0), enabledViews.count - 1)
-                        } else {
-                            targetIndex = enabledViews.indices.compactMap { index -> (Int, CGFloat)? in
-                                guard let frame = capsuleFrames[enabledViews[index].id] else { return nil }
-                                return (index, abs(frame.midX - dragState.center))
-                            }.min { $0.1 < $1.1 }?.0 ?? dragState.startIndex
-                        }
-                        select(enabledViews[targetIndex])
-                    }
-            )
 
             Menu {
                 Button(action: onCreateView) {
@@ -115,14 +52,6 @@ struct CronTelegramTopBar: View {
         HStack(spacing: 6) {
             ForEach(enabledViews) { view in
                 capsuleButton(view)
-                    .background {
-                        GeometryReader { geometry in
-                            Color.clear.preference(
-                                key: CronCapsuleFramesKey.self,
-                                value: [view.id: geometry.frame(in: .named("cronCapsuleBar"))]
-                            )
-                        }
-                    }
             }
         }
         .padding(4)
@@ -132,14 +61,13 @@ struct CronTelegramTopBar: View {
         let selected = selectedViewID == view.id
         return Button { select(view) } label: {
             Text(view.name)
-                .font(.system(size: 17, weight: selected ? .bold : .semibold))
+                .font(.system(size: 15, weight: selected ? .bold : .semibold))
                 .foregroundStyle(selected ? Color.black.opacity(0.82) : Color.primary.opacity(0.7))
                 .lineLimit(1)
                 .padding(.horizontal, 12)
-                .frame(height: 35)
+                .frame(height: 32)
                 .modifier(NanoAdaptivePillModifier(
-                    isSelected: selected && dragState == nil,
-                    id: "view_\(view.id)",
+                    isSelected: selected,
                     namespace: capsuleNamespace
                 ))
                 .contentShape(Capsule())
@@ -147,30 +75,10 @@ struct CronTelegramTopBar: View {
         .buttonStyle(.plain)
     }
 
-    private var glassHighlight: some View {
-        Capsule()
-            .fill(.white.opacity(0.65))
-            .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-            .matchedGeometryEffect(id: "view_\(selectedViewID ?? -1)", in: capsuleNamespace)
-    }
-
-    private func highlightFrame(center: CGFloat, frames: [Int: CGRect]) -> CGRect? {
-        let ordered = enabledViews.compactMap { frames[$0.id] }.sorted { $0.midX < $1.midX }
-        guard let first = ordered.first, let last = ordered.last else { return nil }
-        if center <= first.midX { return first.offsetBy(dx: center - first.midX, dy: 0) }
-        if center >= last.midX { return last.offsetBy(dx: center - last.midX, dy: 0) }
-        guard let nextIndex = ordered.firstIndex(where: { $0.midX >= center }), nextIndex > 0 else { return nil }
-        let left = ordered[nextIndex - 1]
-        let right = ordered[nextIndex]
-        let progress = (center - left.midX) / (right.midX - left.midX)
-        let width = left.width + (right.width - left.width) * progress
-        let height = left.height + (right.height - left.height) * progress
-        let y = left.midY + (right.midY - left.midY) * progress
-        return CGRect(x: center - width / 2, y: y - height / 2, width: width, height: height)
-    }
-
     private func select(_ view: CronView) {
-        selectedViewID = view.id
+        withAnimation(.easeOut(duration: 0.18)) {
+            selectedViewID = view.id
+        }
         onSelectView(view)
     }
 }

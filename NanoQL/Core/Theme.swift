@@ -216,7 +216,6 @@ struct NanoThinGlassCapsuleModifier: ViewModifier {
 
 struct NanoAdaptivePillModifier: ViewModifier {
     let isSelected: Bool
-    let id: String
     let namespace: Namespace.ID
 
     func body(content: Content) -> some View {
@@ -226,7 +225,7 @@ struct NanoAdaptivePillModifier: ViewModifier {
                     Capsule()
                         .fill(.white.opacity(0.65))
                         .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-                        .matchedGeometryEffect(id: id, in: namespace)
+                        .matchedGeometryEffect(id: "selectionPill", in: namespace)
                 }
             }
     }
