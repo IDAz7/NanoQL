@@ -41,8 +41,6 @@ final class CapsuleBarUIView: UIView {
         super.init(frame: frame)
         backgroundColor = .clear
         scrollView.showsHorizontalScrollIndicator = false
-        scrollView.delaysContentTouches = false
-        scrollView.canCancelContentTouches = true
         addSubview(scrollView)
 
         highlight.backgroundColor = UIColor.white.withAlphaComponent(0.65)
