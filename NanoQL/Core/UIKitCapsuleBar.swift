@@ -88,9 +88,7 @@ final class CapsuleBarUIView: UIView {
             b.setTitle(v.name, for: .normal)
             b.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
             b.tag = v.id
-            b.addTarget(self, action: #selector(down(_:)), for: .touchDown)
             b.addTarget(self, action: #selector(up(_:)), for: .touchUpInside)
-            b.addTarget(self, action: #selector(cancelTap), for: [.touchUpOutside, .touchCancel])
             scrollView.addSubview(b)
             buttons.append(b)
         }
@@ -141,22 +139,9 @@ final class CapsuleBarUIView: UIView {
         }
     }
 
-    @objc private func down(_ sender: UIButton) {
-        if let f = frames[sender.tag] {
-            UIView.animate(withDuration: 0.12, delay: 0, options: [.curveEaseOut]) {
-                self.highlight.frame = f
-                self.highlight.alpha = 1
-            }
-        }
-    }
-
     @objc private func up(_ sender: UIButton) {
         if let v = currentViews.first(where: { $0.id == sender.tag }) {
             onSelect?(v)
         }
-    }
-
-    @objc private func cancelTap() {
-        moveHighlight(animated: true)
     }
 }
