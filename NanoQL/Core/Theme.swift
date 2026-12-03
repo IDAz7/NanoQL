@@ -214,32 +214,6 @@ struct NanoThinGlassCapsuleModifier: ViewModifier {
     }
 }
 
-struct NanoAdaptivePillModifier: ViewModifier {
-    let isSelected: Bool
-    let namespace: Namespace.ID
-
-    func body(content: Content) -> some View {
-        content
-            .background {
-                if isSelected {
-                    Capsule()
-                        .fill(.white.opacity(0.65))
-                        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
-                        .matchedGeometryEffect(id: "selectionPill", in: namespace)
-                }
-            }
-    }
-}
-
-struct CapsulePressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
-    }
-}
-
 struct TopAnchoredScrollPositionModifier: ViewModifier {
     @Binding var scrollID: Int?
     func body(content: Content) -> some View {

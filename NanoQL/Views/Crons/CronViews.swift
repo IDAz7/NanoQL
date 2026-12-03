@@ -9,17 +9,17 @@ struct CronTelegramTopBar: View {
     var onDeleteView: (CronView) -> Void
     var onManageViews: () -> Void
 
-    @Namespace private var capsuleNamespace
-
     private var enabledViews: [CronView] {
         views.filter(\.isEnabled).sorted { $0.position > $1.position }
     }
 
     var body: some View {
         HStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                capsuleRow
-            }
+            UIKitCapsuleBar(
+                views: enabledViews,
+                selectedViewID: $selectedViewID,
+                onSelect: { view in onSelectView(view) }
+            )
             .frame(maxWidth: .infinity)
             .frame(height: 43)
             .modifier(NanoAdaptiveBarGlassModifier())
@@ -44,42 +44,6 @@ struct CronTelegramTopBar: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
-    }
-
-    private var capsuleRow: some View { capsuleRowContent }
-
-    private var capsuleRowContent: some View {
-        HStack(spacing: 6) {
-            ForEach(enabledViews) { view in
-                capsuleButton(view)
-            }
-        }
-        .padding(4)
-    }
-
-    private func capsuleButton(_ view: CronView) -> some View {
-        let selected = selectedViewID == view.id
-        return Button { select(view) } label: {
-            Text(view.name)
-                .font(.system(size: 15, weight: selected ? .bold : .semibold))
-                .foregroundStyle(selected ? Color.black.opacity(0.82) : Color.primary.opacity(0.7))
-                .lineLimit(1)
-                .padding(.horizontal, 12)
-                .frame(height: 32)
-                .modifier(NanoAdaptivePillModifier(
-                    isSelected: selected,
-                    namespace: capsuleNamespace
-                ))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(CapsulePressStyle())
-    }
-
-    private func select(_ view: CronView) {
-        withAnimation(.easeOut(duration: 0.18)) {
-            selectedViewID = view.id
-        }
-        onSelectView(view)
     }
 }
 
