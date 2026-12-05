@@ -46,6 +46,7 @@ struct ScriptsView: View {
                 }
             }
             .searchable(text: $search, prompt: "")
+            .ignoresSafeArea(.keyboard)
             .onChange(of: search) { _ in scheduleFilterUpdate() }
             .onChange(of: roots) { _ in scheduleFilterUpdate() }
             .listStyle(.plain)

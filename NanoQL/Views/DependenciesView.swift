@@ -65,6 +65,7 @@ struct DependenciesView: View {
                 }
             }
             .searchable(text: $search, prompt: "")
+            .ignoresSafeArea(.keyboard)
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
         }

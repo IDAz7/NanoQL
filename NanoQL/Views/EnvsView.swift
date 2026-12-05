@@ -63,6 +63,7 @@ struct EnvsView: View {
                     .moveDisabled(!search.isEmpty)
                 }
                 .searchable(text: $search, prompt: "")
+                .ignoresSafeArea(.keyboard)
                 .onChange(of: search) { _ in scheduleFilterUpdate() }
                 .onChange(of: envs) { _ in scheduleFilterUpdate() }
                 .listStyle(.plain)

@@ -55,11 +55,11 @@ struct CronsView: View {
                     .moveDisabled(sortMode != "default")
                 }
                 .searchable(text: $search, prompt: "")
+                .ignoresSafeArea(.keyboard)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     viewBar
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .onChange(of: search) { _ in scheduleFilterUpdate() }
                 .onChange(of: crons) { _ in scheduleFilterUpdate() }
                 .onChange(of: viewsAvailable) { _ in scheduleFilterUpdate() }
                 .onChange(of: activeViewID) { _ in scheduleFilterUpdate() }
@@ -74,6 +74,23 @@ struct CronsView: View {
                 .refreshable { await load(animated: false, resetScroll: true) }
                 .environment(\.editMode, $editMode)
                 .animation(.nanoSpring, value: editMode)
+                .overlay {
+                    if !search.isEmpty {
+                        VStack(spacing: 0) {
+                            Color.clear.frame(height: 55)
+                            ZStack(alignment: .top) {
+                                Color(.systemGroupedBackground)
+                                List {
+                                    ForEach(searchResults) { cron in
+                                        cronRow(cron)
+                                    }
+                                }
+                                .listStyle(.plain)
+                                .scrollContentBackground(.hidden)
+                            }
+                        }
+                    }
+                }
                 .errorToast(errorText)
             }
 
@@ -345,17 +362,21 @@ struct CronsView: View {
             || c.labels.contains { $0.localizedCaseInsensitiveContains(search) }
     }
 
+    private var searchResults: [CronItem] {
+        search.isEmpty ? [] : filteredItems.filter { searchOK($0) }
+    }
+
     private func makeFilteredItems() -> [CronItem] {
         let base: [CronItem]
         if viewsAvailable {
-            base = crons.filter { searchOK($0) }
+            base = crons
         } else {
             base = crons.filter { c in
                 let statusOK = adhocStatuses.isEmpty || adhocStatuses.contains { s in
                     s == 2 ? (c.status == 2 || !c.isEnabled) : (c.status == s && c.isEnabled)
                 }
                 let labelOK = adhocLabels.isEmpty || adhocLabels.allSatisfy { c.labels.contains($0) }
-                return statusOK && labelOK && searchOK(c)
+                return statusOK && labelOK
             }
         }
 
