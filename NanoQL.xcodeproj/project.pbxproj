@@ -17,6 +17,7 @@
 		8D870A1A6F3662AA51A085D4 /* SockJSClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC90E49A47C9E7A8CCDB7ADE /* SockJSClient.swift */; };
 		17FB8B54824A4194C767024A /* TLSManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B43D6F1C0F2AD4086076C50E /* TLSManager.swift */; };
 		D4EA30E54CA06AD4F41F79F8 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384B0A56969A9C5E85B79FFC /* Theme.swift */; };
+		982B4DF892BECC4CBE1AA18F /* UIKitCapsuleBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16AC04986A5CA401A6E81143 /* UIKitCapsuleBar.swift */; };
 		A0E02D604289539B7DBF2537 /* UIKitTextField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 016BEFB0B4FFE3A4A776F0FA /* UIKitTextField.swift */; };
 		7AC357B1CF6CC83B496F1B08 /* UIKitTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7192CC077E74318ECB6C1E42 /* UIKitTextView.swift */; };
 		ABFB095BBAF0A4D77A086821 /* NanoQLApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8207D6C83EDAF7155205751E /* NanoQLApp.swift */; };
@@ -36,6 +37,7 @@
 		48F3E9596942ED9F05E98F3A /* DirectoryPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B66525464701BC2A6CA0D17 /* DirectoryPickerView.swift */; };
 		E155CDB8FE1FC60255986146 /* DocumentPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAF97B5FC8DCC933FC815BBC /* DocumentPicker.swift */; };
 		BEC42646A0598F38C26C83D5 /* EnvsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AB281355194BBD436F28E5A /* EnvsView.swift */; };
+		E6A3D42513410EBC33D6C2D7 /* LogTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD48E70BAB288743F7A4935 /* LogTextView.swift */; };
 		09097C88DF833F24C0AD9C19 /* LogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B067F8CE5FC71FCA0119F8E /* LogView.swift */; };
 		C5C68A6CA618B630B0588B08 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C59E19D1ED737469B710BA4B /* LoginView.swift */; };
 		508497A11F4BB5173080C382 /* LogsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD13DE5FE51B7441D795AFEC /* LogsView.swift */; };
@@ -65,6 +67,7 @@
 		DC90E49A47C9E7A8CCDB7ADE /* SockJSClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SockJSClient.swift; sourceTree = "<group>"; };
 		B43D6F1C0F2AD4086076C50E /* TLSManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TLSManager.swift; sourceTree = "<group>"; };
 		384B0A56969A9C5E85B79FFC /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		16AC04986A5CA401A6E81143 /* UIKitCapsuleBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitCapsuleBar.swift; sourceTree = "<group>"; };
 		016BEFB0B4FFE3A4A776F0FA /* UIKitTextField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitTextField.swift; sourceTree = "<group>"; };
 		7192CC077E74318ECB6C1E42 /* UIKitTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitTextView.swift; sourceTree = "<group>"; };
 		8207D6C83EDAF7155205751E /* NanoQLApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NanoQLApp.swift; sourceTree = "<group>"; };
@@ -84,6 +87,7 @@
 		0B66525464701BC2A6CA0D17 /* DirectoryPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectoryPickerView.swift; sourceTree = "<group>"; };
 		FAF97B5FC8DCC933FC815BBC /* DocumentPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentPicker.swift; sourceTree = "<group>"; };
 		0AB281355194BBD436F28E5A /* EnvsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnvsView.swift; sourceTree = "<group>"; };
+		3BD48E70BAB288743F7A4935 /* LogTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogTextView.swift; sourceTree = "<group>"; };
 		6B067F8CE5FC71FCA0119F8E /* LogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogView.swift; sourceTree = "<group>"; };
 		C59E19D1ED737469B710BA4B /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		BD13DE5FE51B7441D795AFEC /* LogsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogsView.swift; sourceTree = "<group>"; };
@@ -151,6 +155,7 @@
 				DC90E49A47C9E7A8CCDB7ADE /* SockJSClient.swift */,
 				B43D6F1C0F2AD4086076C50E /* TLSManager.swift */,
 				384B0A56969A9C5E85B79FFC /* Theme.swift */,
+				16AC04986A5CA401A6E81143 /* UIKitCapsuleBar.swift */,
 				016BEFB0B4FFE3A4A776F0FA /* UIKitTextField.swift */,
 				7192CC077E74318ECB6C1E42 /* UIKitTextView.swift */,
 			);
@@ -173,6 +178,7 @@
 				0B66525464701BC2A6CA0D17 /* DirectoryPickerView.swift */,
 				FAF97B5FC8DCC933FC815BBC /* DocumentPicker.swift */,
 				0AB281355194BBD436F28E5A /* EnvsView.swift */,
+				3BD48E70BAB288743F7A4935 /* LogTextView.swift */,
 				6B067F8CE5FC71FCA0119F8E /* LogView.swift */,
 				C59E19D1ED737469B710BA4B /* LoginView.swift */,
 				BD13DE5FE51B7441D795AFEC /* LogsView.swift */,
@@ -286,6 +292,7 @@
 				8D870A1A6F3662AA51A085D4 /* SockJSClient.swift in Sources */,
 				17FB8B54824A4194C767024A /* TLSManager.swift in Sources */,
 				D4EA30E54CA06AD4F41F79F8 /* Theme.swift in Sources */,
+				982B4DF892BECC4CBE1AA18F /* UIKitCapsuleBar.swift in Sources */,
 				A0E02D604289539B7DBF2537 /* UIKitTextField.swift in Sources */,
 				7AC357B1CF6CC83B496F1B08 /* UIKitTextView.swift in Sources */,
 				ABFB095BBAF0A4D77A086821 /* NanoQLApp.swift in Sources */,
@@ -305,6 +312,7 @@
 				48F3E9596942ED9F05E98F3A /* DirectoryPickerView.swift in Sources */,
 				E155CDB8FE1FC60255986146 /* DocumentPicker.swift in Sources */,
 				BEC42646A0598F38C26C83D5 /* EnvsView.swift in Sources */,
+				E6A3D42513410EBC33D6C2D7 /* LogTextView.swift in Sources */,
 				09097C88DF833F24C0AD9C19 /* LogView.swift in Sources */,
 				C5C68A6CA618B630B0588B08 /* LoginView.swift in Sources */,
 				508497A11F4BB5173080C382 /* LogsView.swift in Sources */,

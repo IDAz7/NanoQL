@@ -371,7 +371,7 @@ struct CronLogFilesView: View {
                 NavigationLink {
                     LogView(title: f.filename, chunkLoader: { offset, cursor, prev in
                         guard let api = appState.api else { throw APIError.notLoggedIn }
-                        return try await api.cronLogChunk(cronID, offset: offset, cursor: cursor, previousPath: f.id)
+                        return try await api.logFileChunk(directory: f.directory, file: f.filename, offset: offset)
                     })
                 } label: {
                     Text(f.filename)
@@ -381,7 +381,7 @@ struct CronLogFilesView: View {
                     Button {
                         Task {
                             guard let api = appState.api else { return }
-                            if let chunk = try? await api.cronLogChunk(cronID, offset: nil, cursor: nil, previousPath: f.id) {
+                            if let chunk = try? await api.logFileChunk(directory: f.directory, file: f.filename) {
                                 let url = FileManager.default.temporaryDirectory.appendingPathComponent(f.filename)
                                 try? chunk.content.write(to: url, atomically: true, encoding: .utf8)
                                 shareURL = ShareURL(url: url)

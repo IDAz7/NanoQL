@@ -1,12 +1,5 @@
 import SwiftUI
 
-private struct LogScrollBottomKey: PreferenceKey {
-    static var defaultValue: CGFloat = .infinity
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = min(value, nextValue())
-    }
-}
-
 struct LogView: View {
     var title: String
     var loader: (() async throws -> String)? = nil
@@ -41,6 +34,7 @@ struct LogView: View {
     @State private var hasNewLog = false
     @State private var isCompleted = false
     @State private var fullContentMode = false
+    @State private var scrollToBottomToken = 0
     @State private var shareURL: ShareURL? = nil
 
     var body: some View {
@@ -73,57 +67,33 @@ struct LogView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollViewReader { proxy in
-                    GeometryReader { outer in
-                        ZStack(alignment: .bottom) {
-                            ScrollView {
-                                Text(displayText)
-                                    .font(.system(.caption, design: .monospaced))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(8)
-                                    .textSelection(.enabled)
-                                Color.clear
-                                    .frame(height: 1)
-                                    .id("logBottom")
-                                    .background(
-                                        GeometryReader { geo in
-                                            Color.clear.preference(
-                                                key: LogScrollBottomKey.self,
-                                                value: geo.frame(in: .global).maxY
-                                            )
-                                        }
-                                    )
-                            }
-                            .onPreferenceChange(LogScrollBottomKey.self) { bottomY in
-                                let viewBottom = outer.frame(in: .global).maxY
-                                let atBottom = bottomY <= viewBottom + 10
-                                if atBottom != isAtBottom {
-                                    isAtBottom = atBottom
-                                    if atBottom { hasNewLog = false }
-                                }
-                            }
-                            .onChange(of: text) { _ in
-                                guard search.isEmpty else { return }
-                                if isAtBottom {
-                                    proxy.scrollTo("logBottom", anchor: .bottom)
-                                } else {
-                                    hasNewLog = true
-                                }
-                            }
-
-                            if hasNewLog && !isAtBottom {
-                                Button {
-                                    hasNewLog = false
-                                    proxy.scrollTo("logBottom", anchor: .bottom)
-                                } label: {
-                                    Label("有新日志", systemImage: "arrow.down.circle.fill")
-                                        .font(.caption)
-                                        .padding(.horizontal, 12).padding(.vertical, 7)
-                                        .background(.ultraThinMaterial, in: Capsule())
-                                }
-                                .padding(.bottom, 12)
-                            }
+                ZStack(alignment: .bottom) {
+                    LogTextView(
+                        text: displayText,
+                        isAtBottom: $isAtBottom,
+                        hasNewLog: $hasNewLog,
+                        scrollToBottomToken: $scrollToBottomToken
+                    )
+                    .onChange(of: text) { _ in
+                        guard search.isEmpty else { return }
+                        if isAtBottom {
+                            scrollToBottomToken += 1
+                        } else {
+                            hasNewLog = true
                         }
+                    }
+
+                    if hasNewLog && !isAtBottom {
+                        Button {
+                            hasNewLog = false
+                            scrollToBottomToken += 1
+                        } label: {
+                            Label("有新日志", systemImage: "arrow.down.circle.fill")
+                                .font(.caption)
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .background(.ultraThinMaterial, in: Capsule())
+                        }
+                        .padding(.bottom, 12)
                     }
                 }
             }

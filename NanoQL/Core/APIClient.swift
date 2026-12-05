@@ -433,6 +433,12 @@ final class APIClient {
         let text: String = try await request(path: "/crons/\(id)/log")
         return LogChunk(fullContent: text)
     }
+    func logFileChunk(directory: String, file: String, offset: Int? = nil) async throws -> LogChunk {
+        var query = ["path": directory, "file": file]
+        if let offset { query["offset"] = String(offset) }
+        let content: String = try await request(path: "/logs/detail", query: query)
+        return LogChunk(fullContent: content)
+    }
     func cronLogFiles(_ id: Int) async throws -> [CronLogFile] { try await requestList(path: "/crons/\(id)/logs") }
     func listCronViews() async throws -> [CronView] { try await requestList(path: "/crons/views") }
     func createCronView(_ v: CronViewPayload) async throws { let _: EmptyData = try await request(path: "/crons/views", method: "POST", jsonBody: v) }
