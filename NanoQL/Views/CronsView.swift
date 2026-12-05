@@ -19,6 +19,7 @@ struct CronsView: View {
     @EnvironmentObject var appState: AppState
     @State private var crons: [CronItem] = []
     @State private var search = ""
+    @State private var filteredItems: [CronItem] = []
     @State private var errorText: String? = nil
     @State private var isLoading = false
     @State private var cronViews: [CronView] = []
@@ -31,7 +32,6 @@ struct CronsView: View {
     @State private var pageSheet: CronPageSheet? = nil
     @State private var deleteViewTarget: CronView? = nil
     @State private var deleteCronTarget: [Int]? = nil
-    @State private var searchTask: Task<Void, Never>? = nil
     @State private var loadGeneration = 0
     @State private var scrollID: Int? = nil
     @State private var viewsProfileID: String? = nil
@@ -43,22 +43,31 @@ struct CronsView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                SearchHeader(text: $search, prompt: "搜索任务名 / 命令 / 标签")
-
-                viewBar
-                    .fixedSize(horizontal: false, vertical: true)
-
                 if !adhocStatuses.isEmpty || !adhocLabels.isEmpty {
                     activeFilterChips
                 }
 
                 List(selection: $selection) {
-                    ForEach(filtered) { cron in
+                    ForEach(filteredItems) { cron in
                         cronRow(cron)
                     }
                     .onMove { from, to in moveCrons(from: from, to: to) }
                     .moveDisabled(sortMode != "default")
                 }
+                .searchable(text: $search, prompt: "")
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    viewBar
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .onChange(of: search) { _ in scheduleFilterUpdate() }
+                .onChange(of: crons) { _ in scheduleFilterUpdate() }
+                .onChange(of: viewsAvailable) { _ in scheduleFilterUpdate() }
+                .onChange(of: activeViewID) { _ in scheduleFilterUpdate() }
+                .onChange(of: adhocStatuses) { _ in scheduleFilterUpdate() }
+                .onChange(of: adhocLabels) { _ in scheduleFilterUpdate() }
+                .onChange(of: cronViews) { _ in scheduleFilterUpdate() }
+                .onChange(of: manualOrder) { _ in scheduleFilterUpdate() }
+                .onChange(of: sortMode) { _ in scheduleFilterUpdate() }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .modifier(TopAnchoredScrollPositionModifier(scrollID: $scrollID))
@@ -80,14 +89,6 @@ struct CronsView: View {
                     return detail?.isRunning ?? cron.isRunning
                 })
             }
-            .onChange(of: search) { _ in
-                guard viewsAvailable else { return }
-                searchTask?.cancel()
-                searchTask = Task {
-                    try? await Task.sleep(nanoseconds: 400_000_000)
-                    if !Task.isCancelled { await load(animated: false) }
-                }
-            }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button(editMode == .active ? "完成" : "编辑") {
@@ -99,11 +100,11 @@ struct CronsView: View {
                 }
                 if editMode == .active {
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        Button(selection.count >= filtered.count && !filtered.isEmpty ? "取消全选" : "全选") {
-                            if selection.count >= filtered.count && !filtered.isEmpty {
+                        Button(selection.count >= filteredItems.count && !filteredItems.isEmpty ? "取消全选" : "全选") {
+                            if selection.count >= filteredItems.count && !filteredItems.isEmpty {
                                 selection.removeAll()
                             } else {
-                                selection = Set(filtered.map { $0.id })
+                                selection = Set(filteredItems.map { $0.id })
                             }
                         }
                     }
@@ -151,6 +152,7 @@ struct CronsView: View {
             }
             .task {
                 await load(animated: false)
+                filteredItems = makeFilteredItems()
                 adhocAllLabels = Array(Set((await loadCountsCrons()).flatMap(\.labels))).sorted()
             }
             .onAppear {
@@ -336,23 +338,24 @@ struct CronsView: View {
         )
     }
 
-    private var filtered: [CronItem] {
+    private func searchOK(_ c: CronItem) -> Bool {
+        search.isEmpty || c.name.localizedCaseInsensitiveContains(search)
+            || c.command.localizedCaseInsensitiveContains(search)
+            || c.schedule.localizedCaseInsensitiveContains(search)
+            || c.labels.contains { $0.localizedCaseInsensitiveContains(search) }
+    }
+
+    private func makeFilteredItems() -> [CronItem] {
         let base: [CronItem]
         if viewsAvailable {
-
-            base = crons
+            base = crons.filter { searchOK($0) }
         } else {
-
             base = crons.filter { c in
                 let statusOK = adhocStatuses.isEmpty || adhocStatuses.contains { s in
                     s == 2 ? (c.status == 2 || !c.isEnabled) : (c.status == s && c.isEnabled)
                 }
                 let labelOK = adhocLabels.isEmpty || adhocLabels.allSatisfy { c.labels.contains($0) }
-                let searchOK = search.isEmpty || c.name.localizedCaseInsensitiveContains(search)
-                    || c.command.localizedCaseInsensitiveContains(search)
-                    || c.schedule.localizedCaseInsensitiveContains(search)
-                    || c.labels.contains { $0.localizedCaseInsensitiveContains(search) }
-                return statusOK && labelOK && searchOK
+                return statusOK && labelOK && searchOK(c)
             }
         }
 
@@ -389,6 +392,10 @@ struct CronsView: View {
         }
     }
 
+    private func scheduleFilterUpdate() {
+        filteredItems = makeFilteredItems()
+    }
+
     private var orderKey: String? {
 
         appState.currentProfileID.map { "crons.manualOrder.v2.\($0)" }
@@ -409,7 +416,7 @@ struct CronsView: View {
     private func moveCrons(from: IndexSet, to: Int) {
 
         if sortMode != "default" { sortMode = "default" }
-        var displayed = filtered
+        var displayed = filteredItems
         displayed.move(fromOffsets: from, toOffset: to)
         let displayedIDs = displayed.map(\.id)
         let rest = manualOrder.filter { !displayedIDs.contains($0) }
@@ -621,7 +628,11 @@ struct CronsView: View {
                 let cachedViews = needViews ? await CacheStore.load([CronView].self, profileID: pidCopy, key: "cronViews") : nil
                 await MainActor.run {
                     guard gen == loadGeneration else { return }
-                    if needCrons, let c = cachedCrons, !c.isEmpty { crons = c; cronsViewID = vid }
+                    if needCrons, let c = cachedCrons, !c.isEmpty {
+                        crons = c
+                        cronsViewID = vid
+                        filteredItems = makeFilteredItems()
+                    }
                     if needViews, cronViews.isEmpty, let v = cachedViews, !v.isEmpty {
                         cronViews = v
                         viewsAvailable = true
@@ -660,7 +671,7 @@ struct CronsView: View {
                 }
             }
             let query = viewsAvailable ? mergedQueryString() : nil
-            let result = try await api.listCrons(search: viewsAvailable ? search : "", queryString: query).dedupedByID
+            let result = try await api.listCrons(search: "", queryString: query).dedupedByID
             guard gen == loadGeneration else { return }
             applyCrons(result, animated: animated, query: query, resetScroll: resetScroll)
         } catch {
@@ -679,11 +690,12 @@ struct CronsView: View {
                 withTransaction(t) { crons = result }
             }
         }
+        filteredItems = makeFilteredItems()
         if resetScroll {
 
             var t = Transaction()
             t.disablesAnimations = true
-            withTransaction(t) { scrollID = filtered.first?.id }
+            withTransaction(t) { scrollID = filteredItems.first?.id }
         }
         cronsViewID = activeViewID
         if let pid = appState.currentProfileID, search.isEmpty {

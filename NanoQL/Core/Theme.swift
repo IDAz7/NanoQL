@@ -111,6 +111,7 @@ struct SearchHeader: View {
                         .foregroundColor(.secondary)
                 }
                 .opacity(text.isEmpty ? 0 : 1)
+                .animation(.easeInOut(duration: 0.15), value: text.isEmpty)
                 .allowsHitTesting(!text.isEmpty)
                 .buttonStyle(.plain)
             }
@@ -123,10 +124,12 @@ struct SearchHeader: View {
             }
             .opacity(focused ? 1 : 0)
             .allowsHitTesting(focused)
-            .frame(width: focused ? nil : 0)
+            .frame(width: focused ? 36 : 0)
+            .clipped()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
+        .animation(.easeOut(duration: 0.22), value: focused)
     }
 }
 

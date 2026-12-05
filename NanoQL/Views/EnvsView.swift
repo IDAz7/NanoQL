@@ -4,6 +4,7 @@ struct EnvsView: View {
     @EnvironmentObject var appState: AppState
     @State private var envs: [EnvItem] = []
     @State private var search = ""
+    @State private var filteredItems: [EnvItem] = []
     @State private var errorText: String? = nil
     @State private var isLoading = false
     @State private var showNew = false
@@ -20,9 +21,8 @@ struct EnvsView: View {
         NavigationStack {
 
             VStack(spacing: 0) {
-            SearchHeader(text: $search, prompt: "搜索变量")
             List(selection: $selection) {
-                    ForEach(filtered) { env in
+                    ForEach(filteredItems) { env in
 
                         Button {
                             if editMode == .active {
@@ -62,6 +62,9 @@ struct EnvsView: View {
                     }
                     .moveDisabled(!search.isEmpty)
                 }
+                .searchable(text: $search, prompt: "")
+                .onChange(of: search) { _ in scheduleFilterUpdate() }
+                .onChange(of: envs) { _ in scheduleFilterUpdate() }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .modifier(TopAnchoredScrollPositionModifier(scrollID: $scrollID))
@@ -84,11 +87,11 @@ struct EnvsView: View {
                 }
                 if editMode == .active {
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        Button(selection.count >= filtered.count && !filtered.isEmpty ? "取消全选" : "全选") {
-                            if selection.count >= filtered.count && !filtered.isEmpty {
+                        Button(selection.count >= filteredItems.count && !filteredItems.isEmpty ? "取消全选" : "全选") {
+                            if selection.count >= filteredItems.count && !filteredItems.isEmpty {
                                 selection.removeAll()
                             } else {
-                                selection = Set(filtered.map { $0.id })
+                                selection = Set(filteredItems.map { $0.id })
                             }
                         }
                     }
@@ -154,13 +157,17 @@ struct EnvsView: View {
         }
     }
 
-    private var filtered: [EnvItem] {
+    private func makeFilteredItems() -> [EnvItem] {
         envs.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.remarks.localizedCaseInsensitiveContains(search) }
+    }
+
+    private func scheduleFilterUpdate() {
+        filteredItems = makeFilteredItems()
     }
 
     private func move(from: IndexSet, to: Int) async {
         guard let api = appState.api, let first = from.first else { return }
-        let item = filtered[first]
+        let item = filteredItems[first]
         let dest = to > first ? to - 1 : to
 
         if let fromIdx = envs.firstIndex(where: { $0.id == item.id }) {
@@ -185,6 +192,7 @@ struct EnvsView: View {
             var t = Transaction()
             t.disablesAnimations = true
             withTransaction(t) { envs = cached }
+            filteredItems = makeFilteredItems()
         }
         isLoading = true
         defer { if generation == loadGeneration { isLoading = false } }
@@ -210,11 +218,12 @@ struct EnvsView: View {
                 withTransaction(t) { envs = result }
             }
         }
+        filteredItems = makeFilteredItems()
         if resetScroll {
 
             var t = Transaction()
             t.disablesAnimations = true
-            withTransaction(t) { scrollID = filtered.first?.id }
+            withTransaction(t) { scrollID = filteredItems.first?.id }
         }
         if let pid = appState.currentProfileID { Task { await CacheStore.save(envs, profileID: pid, key: "envs") } }
         errorText = nil

@@ -6,6 +6,7 @@ struct ScriptsView: View {
     @State private var errorText: String? = nil
     @State private var isLoading = false
     @State private var search = ""
+    @State private var filteredItems: [ScriptNode] = []
     @State private var showNew = false
     @State private var newFilename = ""
     @State private var newFilenameFocused = false
@@ -39,12 +40,14 @@ struct ScriptsView: View {
         NavigationStack {
 
             VStack(spacing: 0) {
-            SearchHeader(text: $search, prompt: "搜索脚本")
             List {
-                ForEach(displayRoots) { node in
+                ForEach(filteredItems) { node in
                     ScriptNodeRow(node: node, onChanged: { Task { await load() } }, onRemove: { removeNodeLocally($0) }, onRun: { runTarget = $0 }, usedPaths: usedPaths)
                 }
             }
+            .searchable(text: $search, prompt: "")
+            .onChange(of: search) { _ in scheduleFilterUpdate() }
+            .onChange(of: roots) { _ in scheduleFilterUpdate() }
             .listStyle(.plain)
             .refreshable { await load() }
             .scrollDismissesKeyboard(.interactively)
@@ -207,9 +210,12 @@ struct ScriptsView: View {
         }
     }
 
-    private var displayRoots: [ScriptNode] {
-        if search.isEmpty { return roots }
-        return filterNodes(roots)
+    private func makeFilteredItems() -> [ScriptNode] {
+        search.isEmpty ? roots : filterNodes(roots)
+    }
+
+    private func scheduleFilterUpdate() {
+        filteredItems = makeFilteredItems()
     }
 
     private func filterNodes(_ nodes: [ScriptNode]) -> [ScriptNode] {
@@ -367,7 +373,10 @@ struct ScriptsView: View {
             Task.detached {
                 if let cached = await CacheStore.load([ScriptNode].self, profileID: pidCopy, key: "scripts") {
                     await MainActor.run {
-                        if roots.isEmpty { roots = cached }
+                        if roots.isEmpty {
+                            roots = cached
+                            filteredItems = makeFilteredItems()
+                        }
                     }
                 }
             }
@@ -378,6 +387,7 @@ struct ScriptsView: View {
             let (result, cronList) = try await (scripts, crons)
 
             if result != roots { roots = result }
+            filteredItems = makeFilteredItems()
             usedPaths = extractUsedPaths(cronList)
             errorText = nil
             if let pid = appState.currentProfileID {

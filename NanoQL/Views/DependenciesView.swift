@@ -15,7 +15,6 @@ struct DependenciesView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SearchHeader(text: $search, prompt: "搜索依赖")
             Picker("类型", selection: $typeFilter) {
                 Text("Node.js").tag(0)
                 Text("Python").tag(1)
@@ -65,6 +64,7 @@ struct DependenciesView: View {
                     }
                 }
             }
+            .searchable(text: $search, prompt: "")
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
         }
@@ -142,12 +142,17 @@ struct DependenciesView: View {
 
         loadGeneration += 1
         let generation = loadGeneration
-        if let pid = appState.currentProfileID,
-           let cached = await CacheStore.load([DependencyItem].self, profileID: pid, key: "dependencies-\(typeFilter)"),
-           generation == loadGeneration {
-            var t = Transaction()
-            t.disablesAnimations = true
-            withTransaction(t) { deps = cached }
+        if let pid = appState.currentProfileID {
+            Task.detached {
+                let cached = await CacheStore.load([DependencyItem].self, profileID: pid, key: "dependencies-\(typeFilter)")
+                await MainActor.run {
+                    guard generation == loadGeneration,
+                          let cached, cached.allSatisfy({ $0.type == typeFilter }) else { return }
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) { deps = cached }
+                }
+            }
         }
         isLoading = true
         defer { if generation == loadGeneration { isLoading = false } }
