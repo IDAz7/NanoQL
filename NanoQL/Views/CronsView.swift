@@ -3,20 +3,17 @@ import UIKit
 
 enum CronPageSheet: Identifiable {
     case editCron(CronItem?)
-    case manageViews
-    case editView(CronView?)
 
     var id: String {
         switch self {
         case .editCron(let cron): return "editCron-\(cron?.id ?? -1)"
-        case .manageViews: return "manageViews"
-        case .editView(let view): return "editView-\(view?.id ?? -1)"
         }
     }
 }
 
 struct CronsView: View {
     @EnvironmentObject var appState: AppState
+    var isSelected = true
     @State private var crons: [CronItem] = []
     @State private var search = ""
     @State private var filteredItems: [CronItem] = []
@@ -30,7 +27,6 @@ struct CronsView: View {
     @State private var adhocLabels: Set<String> = []
     @State private var adhocAllLabels: [String] = []
     @State private var pageSheet: CronPageSheet? = nil
-    @State private var deleteViewTarget: CronView? = nil
     @State private var deleteCronTarget: [Int]? = nil
     @State private var loadGeneration = 0
     @State private var scrollID: Int? = nil
@@ -77,7 +73,7 @@ struct CronsView: View {
                 .overlay {
                     if !search.isEmpty {
                         VStack(spacing: 0) {
-                            Color.clear.frame(height: 55)
+                            Color.clear.frame(height: 49)
                             ZStack(alignment: .top) {
                                 Color(.systemGroupedBackground)
                                 List {
@@ -172,6 +168,9 @@ struct CronsView: View {
                 filteredItems = makeFilteredItems()
                 adhocAllLabels = Array(Set((await loadCountsCrons()).flatMap(\.labels))).sorted()
             }
+            .onChange(of: isSelected) { selected in
+                if selected { Task { await load(refreshViews: true) } }
+            }
             .onAppear {
                 if let statuses = appState.cronFilterStatuses {
                     adhocStatuses = statuses
@@ -182,42 +181,7 @@ struct CronsView: View {
                 switch sheet {
                 case .editCron(let cron):
                     CronEditView(cron: cron) { await load() }
-                case .manageViews:
-                    ManageCronViewsSheet(
-                        views: cronViews,
-                        onToggle: { view, enabled in await toggleView(view, enabled: enabled) },
-                        onMove: { from, to in await moveView(from: from, to: to) },
-                        onEdit: { view in pageSheet = .editView(view) },
-                        onDelete: { view in await deleteView(view) },
-                        onClose: { pageSheet = nil }
-                    )
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-                case .editView(let view):
-                    CronViewEditorSheet(
-                        editingView: view,
-                        loadCounts: { await loadCountsCrons() },
-                        loadSubscriptions: { await loadSubscriptionsForEditor() },
-                        onSave: { payload in await saveView(payload) },
-                        onClose: { pageSheet = nil }
-                    )
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
                 }
-            }
-            .alert("确认删除", isPresented: Binding(
-                get: { deleteViewTarget != nil },
-                set: { if !$0 { deleteViewTarget = nil } }
-            )) {
-                Button("取消", role: .cancel) { deleteViewTarget = nil }
-                Button("删除", role: .destructive) {
-                    if let v = deleteViewTarget {
-                        deleteViewTarget = nil
-                        Task { await deleteView(v) }
-                    }
-                }
-            } message: {
-                Text("确认删除视图 \(deleteViewTarget?.name ?? "") 吗")
             }
             .alert("确认删除任务", isPresented: Binding(
                 get: { deleteCronTarget != nil },
@@ -459,18 +423,6 @@ struct CronsView: View {
                     closePopups()
                     selection.removeAll()
                     Task { await load() }
-                },
-                onCreateView: {
-                    pageSheet = .editView(nil)
-                },
-                onEditView: { view in
-                    pageSheet = .editView(view)
-                },
-                onDeleteView: { view in
-                    deleteViewTarget = view
-                },
-                onManageViews: {
-                    pageSheet = .manageViews
                 }
             )
         }
@@ -552,85 +504,6 @@ struct CronsView: View {
     private func loadCountsCrons() async -> [CronItem] {
         guard let api = appState.api else { return crons }
         return (try? await api.listCrons()) ?? crons
-    }
-
-    private func loadSubscriptionsForEditor() async -> [SubscriptionItem] {
-        guard let api = appState.api else { return [] }
-        return (try? await api.listSubscriptions()) ?? []
-    }
-
-    private func saveView(_ payload: CronViewPayload) async -> (Bool, String?) {
-        guard let api = appState.api else { return (false, "未连接服务器") }
-        do {
-            if payload.id != nil { try await api.updateCronView(payload) }
-            else { try await api.createCronView(payload) }
-            await load(refreshViews: true)
-            return (true, nil)
-        } catch {
-            let message = error.isCancellation ? nil : error.localizedDescription
-            if let message { errorText = message }
-            return (false, message)
-        }
-    }
-
-    private func toggleView(_ view: CronView, enabled: Bool) async {
-        guard let api = appState.api else {
-            if let idx = cronViews.firstIndex(where: { $0.id == view.id }) {
-                cronViews[idx].isDisabled = enabled ? 0 : 1
-            }
-            return
-        }
-
-        if let idx = cronViews.firstIndex(where: { $0.id == view.id }) {
-            cronViews[idx].isDisabled = enabled ? 0 : 1
-        }
-        let wasActive = activeViewID == view.id
-        do {
-            if enabled { try await api.enableCronViews([view.id]) }
-            else { try await api.disableCronViews([view.id]) }
-            if wasActive && !enabled {
-                activeViewID = cronViews.first(where: { $0.isSystem && $0.isEnabled })?.id
-                    ?? cronViews.first(where: { $0.isEnabled })?.id
-                await load()
-            }
-        } catch {
-            if !error.isCancellation { errorText = error.localizedDescription }
-            if let idx = cronViews.firstIndex(where: { $0.id == view.id }) {
-                cronViews[idx].isDisabled = enabled ? 1 : 0
-            }
-            await load(refreshViews: true)
-        }
-    }
-
-    private func moveView(from: Int, to: Int) async {
-        guard let api = appState.api, cronViews.indices.contains(from) else { return }
-        let view = cronViews[from]
-
-        let dest = to > from ? to - 1 : to
-        cronViews.move(fromOffsets: IndexSet(integer: from), toOffset: to)
-        do {
-            try await api.moveCronView(id: view.id, fromIndex: from, toIndex: dest)
-        } catch {
-            if !error.isCancellation { errorText = error.localizedDescription }
-            await load(refreshViews: true)
-        }
-    }
-
-    private func deleteView(_ view: CronView) async {
-        guard let api = appState.api else { return }
-        let wasActive = activeViewID == view.id
-        cronViews.removeAll { $0.id == view.id }
-        do {
-            try await api.deleteCronView(view.id)
-            if wasActive {
-                activeViewID = cronViews.first(where: { $0.isSystem && $0.isEnabled })?.id
-                    ?? cronViews.first(where: { $0.isEnabled })?.id
-                await load()
-            }
-        } catch {
-            if !error.isCancellation { errorText = error.localizedDescription }
-            await load(refreshViews: true)
-        }
     }
 
     private func load(refreshViews: Bool = false, animated: Bool = true, resetScroll: Bool = false) async {

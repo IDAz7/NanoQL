@@ -78,6 +78,24 @@ struct CardRowModifier: ViewModifier {
     }
 }
 
+struct CardRowCompactModifier: ViewModifier {
+    let disabled: Bool
+
+    func body(content: Content) -> some View {
+        return content
+            .opacity(disabled ? 0.5 : 1)
+            .saturation(disabled ? 0.3 : 1)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+            .listRowBackground(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground))
+                    .padding(.vertical, 5)
+                    .padding(.horizontal, 8)
+            )
+    }
+}
+
 struct ErrorToast: View {
     let text: String
 
@@ -163,6 +181,10 @@ extension View {
 
     func cardRow(disabled: Bool = false) -> some View {
         self.modifier(CardRowModifier(disabled: disabled))
+    }
+
+    func cardRowCompact(disabled: Bool = false) -> some View {
+        self.modifier(CardRowCompactModifier(disabled: disabled))
     }
 
     func errorToast(_ text: String?) -> some View {

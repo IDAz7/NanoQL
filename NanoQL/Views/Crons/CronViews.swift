@@ -4,46 +4,21 @@ struct CronTelegramTopBar: View {
     let views: [CronView]
     @Binding var selectedViewID: Int?
     var onSelectView: (CronView) -> Void
-    var onCreateView: () -> Void
-    var onEditView: (CronView) -> Void
-    var onDeleteView: (CronView) -> Void
-    var onManageViews: () -> Void
-
     private var enabledViews: [CronView] {
         views.filter(\.isEnabled).sorted { $0.position > $1.position }
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            UIKitCapsuleBar(
-                views: enabledViews,
-                selectedViewID: $selectedViewID,
-                onSelect: { view in onSelectView(view) }
-            )
-            .frame(maxWidth: .infinity)
-            .frame(height: 43)
-            .modifier(NanoAdaptiveBarGlassModifier())
-
-            Menu {
-                Button(action: onCreateView) {
-                    Label("新建视图", systemImage: "plus")
-                }
-                Button(action: onManageViews) {
-                    Label("管理视图", systemImage: "slider.horizontal.3")
-                }
-            } label: {
-                Image(systemName: "plus.circle")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.primary)
-                    .frame(width: 30, height: 30)
-                    .modifier(NanoThinGlassCapsuleModifier())
-                    .contentShape(Capsule())
-            }
-            .menuStyle(.automatic)
-            .accessibilityLabel("视图操作")
-        }
+        UIKitCapsuleBar(
+            views: enabledViews,
+            selectedViewID: $selectedViewID,
+            onSelect: onSelectView
+        )
+        .frame(maxWidth: .infinity)
+        .frame(height: 43)
+        .modifier(NanoAdaptiveBarGlassModifier())
         .padding(.horizontal, 16)
-        .padding(.vertical, 6)
+        .padding(.bottom, 6)
     }
 }
 
@@ -532,11 +507,11 @@ struct ManageCronViewsSheet: View {
     var onMove: (Int, Int) async -> Void
     var onEdit: (CronView) -> Void
     var onDelete: (CronView) async -> Void
+    @Binding var editMode: EditMode
     var onClose: () -> Void = {}
 
     @State private var deleteTarget: CronView? = nil
     @State private var localViews: [CronView] = []
-    @State private var editMode: EditMode = .inactive
 
     private var enabledCount: Int { localViews.filter { $0.isEnabled }.count }
 
@@ -553,50 +528,35 @@ struct ManageCronViewsSheet: View {
                                 .font(.caption).foregroundColor(Color.primary.opacity(0.55))
                         }
                         Spacer()
-                        if !view.isSystem {
-                            Button { onEdit(view) } label: {
-                                Image(systemName: "pencil")
-                            }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("编辑\(view.name)")
-                            Button {
-                                if !(view.isEnabled && enabledCount <= 1) { deleteTarget = view }
-                            } label: {
-                                Image(systemName: "trash")
-                                    .foregroundStyle(.red)
-                            }
-                            .buttonStyle(.borderless)
-                            .disabled(view.isEnabled && enabledCount <= 1)
-                            .accessibilityLabel("删除\(view.name)")
-                        }
-                        Toggle("", isOn: Binding(
-                            get: { view.isEnabled },
-                            set: { newValue in
-                                view.isDisabled = newValue ? 0 : 1
-                                let snapshot = view
-                                Task { await onToggle(snapshot, newValue) }
-                            }
-                        ))
-                        .labelsHidden()
-                        .disabled(view.isEnabled && enabledCount <= 1)
                     }
                     .contentShape(Rectangle())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 9, leading: 20, bottom: 9, trailing: 20))
-                    .onTapGesture {
-                        if !view.isSystem { onEdit(view) }
-                    }
-                    .contextMenu {
+                    .cardRowCompact(disabled: !view.isEnabled)
+                    .moveDisabled(view.isSystem)
+                    .deleteDisabled(view.isSystem || (view.isEnabled && enabledCount <= 1))
+                    .swipeActions(edge: .trailing) {
                         if !view.isSystem {
-                            Button { onEdit(view) } label: {
-                                Label("编辑", systemImage: "pencil")
-                            }
                             Button(role: .destructive) {
                                 if !(view.isEnabled && enabledCount <= 1) { deleteTarget = view }
                             } label: {
                                 Label("删除", systemImage: "trash")
                             }
+                            .tint(.red)
+                        }
+                        Button {
+                            guard !view.isEnabled || enabledCount > 1 else { return }
+                            let enabled = !view.isEnabled
+                            view.isDisabled = enabled ? 0 : 1
+                            let snapshot = view
+                            Task { await onToggle(snapshot, enabled) }
+                        } label: {
+                            Label(view.isEnabled ? "停用" : "启用", systemImage: view.isEnabled ? "pause.circle" : "checkmark.circle")
+                        }
+                        .tint(view.isEnabled ? .orange : .green)
+                        if !view.isSystem {
+                            Button { onEdit(view) } label: {
+                                Label("编辑", systemImage: "pencil")
+                            }
+                            .tint(.blue)
                         }
                     }
                 }
@@ -616,24 +576,6 @@ struct ManageCronViewsSheet: View {
                 }
             }
             .environment(\.editMode, $editMode)
-            Divider().padding(.horizontal, 20)
-            Button {
-                withAnimation {
-                    editMode = editMode == .active ? .inactive : .active
-                }
-            } label: {
-                HStack(spacing: 14) {
-                    Image(systemName: "arrow.up.arrow.down")
-                        .font(.system(size: 20)).frame(width: 26)
-                    Text(editMode == .active ? "完成排序" : "重新排序")
-                    Spacer()
-                }
-                .foregroundColor(.primary)
-                .padding(.horizontal, 20)
-                .frame(height: 48)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { localViews = views }
@@ -655,5 +597,138 @@ struct ManageCronViewsSheet: View {
         } message: {
             Text("确认删除视图 \(deleteTarget?.name ?? "") 吗")
         }
+    }
+}
+
+private enum CronViewsManageSheet: Identifiable {
+    case editView(CronView?)
+
+    var id: String {
+        switch self {
+        case .editView(let view): return "editView-\(view?.id ?? -1)"
+        }
+    }
+}
+
+struct CronViewsManageView: View {
+    @EnvironmentObject private var appState: AppState
+    @State private var views: [CronView] = []
+    @State private var editMode: EditMode = .inactive
+    @State private var sheet: CronViewsManageSheet?
+    @State private var errorText: String?
+
+    var body: some View {
+        NavigationStack {
+            ManageCronViewsSheet(
+                views: views,
+                onToggle: toggleView,
+                onMove: moveView,
+                onEdit: { sheet = .editView($0) },
+                onDelete: deleteView,
+                editMode: $editMode
+            )
+            .navigationTitle("视图管理")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if #available(iOS 17.5, *) {
+                    ToolbarItem(placement: .topBarTrailing) { EditButton() }
+                    ToolbarItem(placement: .topBarTrailing) { createButton }
+                } else {
+                    ToolbarItem(placement: .navigationBarTrailing) { EditButton() }
+                    ToolbarItem(placement: .navigationBarTrailing) { createButton }
+                }
+            }
+            .task { await loadViews() }
+            .sheet(item: $sheet) { item in
+                switch item {
+                case .editView(let view):
+                    CronViewEditorSheet(
+                        editingView: view,
+                        loadCounts: { await loadCounts() },
+                        loadSubscriptions: { await loadSubscriptions() },
+                        onSave: saveView,
+                        onClose: { sheet = nil }
+                    )
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                }
+            }
+            .errorToast(errorText)
+        }
+        .environment(\.editMode, $editMode)
+    }
+
+    private var createButton: some View {
+        Button { sheet = .editView(nil) } label: {
+            Image(systemName: "plus")
+        }
+        .accessibilityLabel("新建视图")
+    }
+
+    private func loadViews() async {
+        guard let api = appState.api else { return }
+        do {
+            views = try await api.listCronViews().sorted { $0.position > $1.position }
+        } catch {
+            if !error.isCancellation { errorText = error.localizedDescription }
+        }
+    }
+
+    private func loadCounts() async -> [CronItem] {
+        guard let api = appState.api else { return [] }
+        return (try? await api.listCrons()) ?? []
+    }
+
+    private func loadSubscriptions() async -> [SubscriptionItem] {
+        guard let api = appState.api else { return [] }
+        return (try? await api.listSubscriptions()) ?? []
+    }
+
+    private func saveView(_ payload: CronViewPayload) async -> (Bool, String?) {
+        guard let api = appState.api else { return (false, "未连接服务器") }
+        do {
+            if payload.id != nil { try await api.updateCronView(payload) }
+            else { try await api.createCronView(payload) }
+            await loadViews()
+            return (true, nil)
+        } catch {
+            let message = error.isCancellation ? nil : error.localizedDescription
+            if let message { errorText = message }
+            return (false, message)
+        }
+    }
+
+    private func toggleView(_ view: CronView, enabled: Bool) async {
+        guard let api = appState.api else { return }
+        do {
+            if enabled { try await api.enableCronViews([view.id]) }
+            else { try await api.disableCronViews([view.id]) }
+        } catch {
+            if !error.isCancellation { errorText = error.localizedDescription }
+        }
+        await loadViews()
+    }
+
+    private func moveView(from: Int, to: Int) async {
+        guard let api = appState.api, views.indices.contains(from) else { return }
+        let view = views[from]
+        let destination = to > from ? to - 1 : to
+        views.move(fromOffsets: IndexSet(integer: from), toOffset: to)
+        do {
+            try await api.moveCronView(id: view.id, fromIndex: from, toIndex: destination)
+        } catch {
+            if !error.isCancellation { errorText = error.localizedDescription }
+        }
+        await loadViews()
+    }
+
+    private func deleteView(_ view: CronView) async {
+        guard let api = appState.api else { return }
+        do {
+            try await api.deleteCronView(view.id)
+        } catch {
+            if !error.isCancellation { errorText = error.localizedDescription }
+        }
+        await loadViews()
     }
 }

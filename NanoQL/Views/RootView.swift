@@ -33,7 +33,7 @@ struct RootView: View {
                     .tabItem { Label("仪表盘", systemImage: "gauge.with.dots.needle.33percent") }
                     .tag(0)
             }
-            CronsView()
+            CronsView(isSelected: selectedTab == 1)
                 .tabItem { Label("定时任务", systemImage: "clock") }
                 .tag(1)
             EnvsView()
@@ -63,6 +63,9 @@ struct MoreView: View {
         NavigationStack {
             List {
                 Section("面板管理") {
+                    NavigationLink { CronViewsManageView() } label: {
+                        Label("视图管理", systemImage: "square.grid.2x2")
+                    }
                     NavigationLink { SubscriptionsView() } label: {
                         Label("订阅管理", systemImage: "arrow.triangle.2.circlepath")
                     }

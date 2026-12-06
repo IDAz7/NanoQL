@@ -33,24 +33,32 @@ final class CapsuleBarUIView: UIView {
     var onSelect: ((CronView) -> Void)?
 
     private let pillHeight: CGFloat = 32
-    private let spacing: CGFloat = 6
-    private let edge: CGFloat = 4
+    private let spacing: CGFloat = 16
+    private let edge: CGFloat = 14
     private let textPadding: CGFloat = 12
+    private let highlightHeight: CGFloat = 34
+    private let highlightPadding: CGFloat = 10
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
         scrollView.showsHorizontalScrollIndicator = false
-        addSubview(scrollView)
+        scrollView.clipsToBounds = true
+        scrollView.bounces = false
 
-        highlight.backgroundColor = UIColor.white.withAlphaComponent(0.65)
-        highlight.layer.cornerRadius = pillHeight / 2
-        highlight.layer.shadowColor = UIColor.black.cgColor
-        highlight.layer.shadowOpacity = 0.18
-        highlight.layer.shadowRadius = 6
-        highlight.layer.shadowOffset = CGSize(width: 0, height: 2)
+        // 实心灰底（浅色 Telegram itemHighlightedBackgroundColor 0xe5e5ea；深色保持 secondarySystemFill 不动）
+        highlight.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor.secondarySystemFill
+                : UIColor(red: 229.0/255.0, green: 229.0/255.0, blue: 234.0/255.0, alpha: 1.0)
+        }
+        highlight.layer.cornerRadius = highlightHeight / 2
+        highlight.clipsToBounds = true
         highlight.isUserInteractionEnabled = false
+
+        // 高亮在 scrollView 里、按钮之前加：按钮文字在上、高亮在下，跟随滚动
         scrollView.addSubview(highlight)
+        addSubview(scrollView)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -58,6 +66,7 @@ final class CapsuleBarUIView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         scrollView.frame = bounds
+        scrollView.layer.cornerRadius = bounds.height / 2
         relayout()
         moveHighlight(animated: false)
     }
@@ -90,20 +99,22 @@ final class CapsuleBarUIView: UIView {
             scrollView.addSubview(b)
             buttons.append(b)
         }
+        refreshButtonStates()
     }
 
     private func relayout() {
         var x = edge
         var contentW = edge
+        let barHeight = scrollView.bounds.height
         for (i, v) in currentViews.enumerated() {
             let w = width(for: v)
-            let f = CGRect(x: x, y: (bounds.height - pillHeight) / 2, width: w, height: pillHeight)
+            let f = CGRect(x: x, y: (barHeight - pillHeight) / 2, width: w, height: pillHeight)
             if i < buttons.count { buttons[i].frame = f }
             frames[v.id] = f
             x += w + spacing
             contentW = x - spacing + edge
         }
-        scrollView.contentSize = CGSize(width: max(contentW, bounds.width), height: bounds.height)
+        scrollView.contentSize = CGSize(width: max(contentW, bounds.width), height: barHeight)
     }
 
     private func width(for v: CronView) -> CGFloat {
@@ -116,7 +127,7 @@ final class CapsuleBarUIView: UIView {
         for b in buttons {
             let sel = b.tag == selectedID
             b.titleLabel?.font = .systemFont(ofSize: 15, weight: sel ? .bold : .semibold)
-            let color = sel ? UIColor.black.withAlphaComponent(0.82) : UIColor.label.withAlphaComponent(0.7)
+            let color = sel ? UIColor.label : UIColor.secondaryLabel
             b.setTitleColor(color, for: .normal)
             b.setTitleColor(color.withAlphaComponent(0.5), for: .highlighted)
         }
@@ -128,13 +139,41 @@ final class CapsuleBarUIView: UIView {
             return
         }
         highlight.alpha = 1
+        let targetFrame = CGRect(
+            x: f.minX - highlightPadding,
+            y: f.midY - highlightHeight / 2,
+            width: f.width + highlightPadding * 2,
+            height: highlightHeight
+        )
+
         if animated {
-            UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut]) {
-                self.highlight.frame = f
+            // 自动滚动（Telegram 分组栏同款）：选中标签变化时滚动定位，首=0、尾=底、中=居中
+            let maxOffset = max(0, scrollView.contentSize.width - scrollView.bounds.width)
+            let targetOffset: CGFloat
+            if id == currentViews.first?.id {
+                targetOffset = 0
+            } else if id == currentViews.last?.id {
+                targetOffset = maxOffset
+            } else {
+                targetOffset = max(0, min(maxOffset, f.midX - scrollView.bounds.width / 2))
             }
-        } else {
-            highlight.frame = f
+            scrollView.setContentOffset(CGPoint(x: targetOffset, y: 0), animated: true)
         }
+
+        guard animated else {
+            highlight.frame = targetFrame
+            return
+        }
+        UIView.animate(
+            withDuration: 0.3,
+            delay: 0,
+            usingSpringWithDamping: 0.85,
+            initialSpringVelocity: 0,
+            options: [.allowUserInteraction, .beginFromCurrentState],
+            animations: {
+                self.highlight.frame = targetFrame
+            }
+        )
     }
 
     @objc private func up(_ sender: UIButton) {
