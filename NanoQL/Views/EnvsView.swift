@@ -289,6 +289,13 @@ struct EnvRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
+            if let updatedAt = env.updatedAt, !updatedAt.isEmpty {
+                Text("更新于 \(formatISODate(updatedAt))")
+                    .font(.caption2)
+                    .foregroundColor(.secondary.opacity(0.7))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)

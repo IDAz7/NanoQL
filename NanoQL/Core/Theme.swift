@@ -271,6 +271,25 @@ func formatDateTime(_ ts: Double?) -> String {
     return dateTimeFormatter.string(from: d)
 }
 
+private let iso8601WithFractionFormatter: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return f
+}()
+private let iso8601PlainFormatter = ISO8601DateFormatter()
+private let isoDateTimeFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "yyyy-MM-dd HH:mm"
+    return f
+}()
+
+func formatISODate(_ iso: String?) -> String {
+    guard let iso, !iso.isEmpty else { return "" }
+    let d = iso8601WithFractionFormatter.date(from: iso) ?? iso8601PlainFormatter.date(from: iso)
+    guard let d else { return iso }
+    return isoDateTimeFormatter.string(from: d)
+}
+
 func formatDuration(_ seconds: Double?) -> String {
     guard let s = seconds else { return "-" }
     if s < 60 { return String(format: "%.0f 秒", s) }

@@ -72,10 +72,11 @@ struct CronsView: View {
                 .animation(.nanoSpring, value: editMode)
                 .overlay {
                     if !search.isEmpty {
-                        VStack(spacing: 0) {
-                            Color.clear.frame(height: 49)
-                            ZStack(alignment: .top) {
-                                Color(.systemGroupedBackground)
+                        ZStack(alignment: .top) {
+                            Color(.systemGroupedBackground)
+                            VStack(spacing: 0) {
+                                viewBar
+                                    .fixedSize(horizontal: false, vertical: true)
                                 List {
                                     ForEach(searchResults) { cron in
                                         cronRow(cron)
