@@ -53,8 +53,10 @@ struct CronsView: View {
                 .searchable(text: $search, prompt: "")
                 .ignoresSafeArea(.keyboard)
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    viewBar
-                        .fixedSize(horizontal: false, vertical: true)
+                    if search.isEmpty {
+                        viewBar
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .onChange(of: crons) { _ in scheduleFilterUpdate() }
                 .onChange(of: viewsAvailable) { _ in scheduleFilterUpdate() }
