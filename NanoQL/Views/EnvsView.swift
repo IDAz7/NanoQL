@@ -278,20 +278,23 @@ struct EnvRow: View {
                     .layoutPriority(1)
             }
 
-            Text(env.value)
-                .font(.caption).foregroundColor(.secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(env.value)
+                    .font(.caption).foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
+                if let updatedAt = env.updatedAt, !updatedAt.isEmpty {
+                    Text("更新于 \(formatISODate(updatedAt))")
+                        .font(.caption2)
+                        .foregroundColor(.secondary.opacity(0.55))
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
             if !env.remarks.isEmpty {
                 Text(env.remarks)
                     .font(.caption)
-                    .foregroundColor(.secondary.opacity(0.7))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            if let updatedAt = env.updatedAt, !updatedAt.isEmpty {
-                Text("更新于 \(formatISODate(updatedAt))")
-                    .font(.caption2)
                     .foregroundColor(.secondary.opacity(0.7))
                     .lineLimit(1)
                     .truncationMode(.tail)

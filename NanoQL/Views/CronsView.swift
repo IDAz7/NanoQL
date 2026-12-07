@@ -53,10 +53,8 @@ struct CronsView: View {
                 .searchable(text: $search, prompt: "")
                 .ignoresSafeArea(.keyboard)
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if search.isEmpty {
-                        viewBar
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    viewBar
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .onChange(of: crons) { _ in scheduleFilterUpdate() }
                 .onChange(of: viewsAvailable) { _ in scheduleFilterUpdate() }
@@ -74,11 +72,10 @@ struct CronsView: View {
                 .animation(.nanoSpring, value: editMode)
                 .overlay {
                     if !search.isEmpty {
-                        ZStack(alignment: .top) {
-                            Color(.systemGroupedBackground)
-                            VStack(spacing: 0) {
-                                viewBar
-                                    .fixedSize(horizontal: false, vertical: true)
+                        VStack(spacing: 0) {
+                            Color.clear.frame(height: 49)
+                            ZStack(alignment: .top) {
+                                Color(.systemGroupedBackground)
                                 List {
                                     ForEach(searchResults) { cron in
                                         cronRow(cron)
