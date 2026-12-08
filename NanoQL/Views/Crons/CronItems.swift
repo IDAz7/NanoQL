@@ -189,7 +189,10 @@ struct CronDetailView: View {
                     .tint(.blue)
                 }
                 NavigationLink {
-                    CronLogFilesView(cronID: cron.id)
+                    CronLogFilesView {
+                        guard let api = appState.api else { throw APIError.notLoggedIn }
+                        return try await api.cronLogFiles(cron.id)
+                    }
                 } label: {
                     Text("历史日志")
                 }
@@ -357,7 +360,7 @@ struct CronEditView: View {
 
 struct CronLogFilesView: View {
     @EnvironmentObject var appState: AppState
-    let cronID: Int
+    let loadFiles: () async throws -> [CronLogFile]
     @State private var files: [CronLogFile] = []
     @State private var isLoading = false
     @State private var shareURL: ShareURL? = nil
@@ -404,10 +407,9 @@ struct CronLogFilesView: View {
     }
 
     private func load() async {
-        guard let api = appState.api else { return }
         isLoading = true
         defer { isLoading = false }
-        if let v = try? await api.cronLogFiles(cronID) {
+        if let v = try? await loadFiles() {
             files = v.sorted { $0.filename > $1.filename }
         }
     }

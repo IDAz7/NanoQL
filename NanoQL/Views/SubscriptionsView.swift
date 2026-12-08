@@ -173,6 +173,18 @@ struct SubscriptionDetailView: View {
                 if !sub.extensions.isEmpty { LabeledContent("文件后缀", value: sub.extensions) }
                 if !sub.subBefore.isEmpty { LabeledContent("前置命令", value: sub.subBefore) }
                 if !sub.subAfter.isEmpty { LabeledContent("后置命令", value: sub.subAfter) }
+                NavigationLink("最新日志") {
+                    LogView(title: "最新日志") {
+                        guard let api = appState.api else { throw APIError.notLoggedIn }
+                        return try await api.subscriptionLog(sub.id)
+                    }
+                }
+                NavigationLink("历史日志") {
+                    CronLogFilesView {
+                        guard let api = appState.api else { throw APIError.notLoggedIn }
+                        return try await api.subscriptionLogFiles(sub.id)
+                    }
+                }
             }
             Section("操作") {
                 if sub.isRunning {
@@ -184,14 +196,6 @@ struct SubscriptionDetailView: View {
                     Button("禁用") { Task { await act({ try await $0.disableSubscriptions([sub.id]) }, apply: { sub.status = 2; sub.isDisabled = 1 }) } }
                 } else {
                     Button("启用") { Task { await act({ try await $0.enableSubscriptions([sub.id]) }, apply: { sub.status = 1; sub.isDisabled = 0 }) } }
-                }
-            }
-            Section {
-                NavigationLink("查看日志") {
-                    LogView(title: "订阅日志") {
-                        guard let api = appState.api else { throw APIError.notLoggedIn }
-                        return try await api.subscriptionLog(sub.id)
-                    }
                 }
             }
             if let errorText {

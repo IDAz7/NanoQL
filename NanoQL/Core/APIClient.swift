@@ -475,6 +475,7 @@ final class APIClient {
     func enableSubscriptions(_ ids: [Int]) async throws { let _: EmptyData = try await request(path: "/subscriptions/enable", method: "PUT", jsonBody: ids) }
     func disableSubscriptions(_ ids: [Int]) async throws { let _: EmptyData = try await request(path: "/subscriptions/disable", method: "PUT", jsonBody: ids) }
     func subscriptionLog(_ id: Int) async throws -> String { try await request(path: "/subscriptions/\(id)/log") }
+    func subscriptionLogFiles(_ id: Int) async throws -> [CronLogFile] { try await requestList(path: "/subscriptions/\(id)/logs") }
 
     func listScripts() async throws -> [ScriptNode] { try await requestList(path: "/scripts") }
     func scriptContent(filename: String, path: String) async throws -> String {

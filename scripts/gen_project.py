@@ -264,7 +264,7 @@ target_settings = {
     "GENERATE_INFOPLIST_FILE": "NO",
     "INFOPLIST_FILE": "NanoQL/Info.plist",
     "LD_RUNPATH_SEARCH_PATHS": '"$(inherited) @executable_path/Frameworks"',
-    "MARKETING_VERSION": "1.1.0",
+    "MARKETING_VERSION": "1.1.1",
     "PRODUCT_BUNDLE_IDENTIFIER": "com.idaz7.ql",
     "PRODUCT_NAME": '"$(TARGET_NAME)"',
     "SUPPORTED_PLATFORMS": '"iphoneos iphonesimulator"',

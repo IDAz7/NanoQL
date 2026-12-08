@@ -43,7 +43,7 @@ echo "=== Packaging IPA ==="
 mkdir -p build/Payload
 cp -R "$APP" build/Payload/
 cd build
-zip -qry NanoQL.ipa Payload
+zip -qry QL.ipa Payload
 cd ..
-ls -lh build/NanoQL.ipa
+ls -lh build/QL.ipa
 echo "=== Done ==="
